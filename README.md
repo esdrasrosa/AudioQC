@@ -51,6 +51,25 @@ Ao carregar um arquivo ou link, o app faz uma **leitura** da referência (volume
 
 Isso é o mais perto de "o baixo está alto" que dá para chegar sem separar instrumentos: a atribuição é por faixa de frequência (graves = baixo/bumbo, 2–4 kHz = clareza da voz/guitarra, 6 kHz+ = pratos e "S"). Para confirmar, ouça o canal sozinho (SOLO/PFL).
 
+### Instrumentos: voz, bateria, baixo e outros (Demucs)
+
+A aba **Instrumentos** separa os últimos 30 s da live em **voz, bateria, baixo e outros** com o [Demucs](https://github.com/facebookresearch/demucs) (separação por IA, roda no próprio Mac, sem internet) e mede cada um sozinho. O app diz então, por exemplo:
+
+> *Baixo está 6 dB mais alto do que na referência → abaixe o fader do baixo cerca de 6 dB.*
+> *A voz está enterrada (os instrumentos cobrem a voz) → suba o fader da voz uns 4 dB.*
+
+Não é em tempo real: cada análise leva de 30 s a 1 min num Mac Intel (menos no Apple Silicon). Os achados entram no resumo do Operador por 10 minutos e vão junto no texto do Claude.
+
+Com o som bom, clique em **"guardar estes níveis na referência"**: a partir daí cada instrumento é comparado com aquele momento (◆ nas barras). Sem referência, o app usa faixas típicas de mix ao vivo (heurística).
+
+Instalação (uma vez, ~1 GB em `~/.audioqc/venv`):
+
+```bash
+./scripts/install-demucs.sh
+```
+
+No Mac Intel o script usa Demucs 4.0.1 com PyTorch 2.2.2 (últimas versões com suporte a Intel) e precisa de Python 3.9–3.12; no Apple Silicon, o Demucs atual com Python 3.10+. Para desinstalar, apague `~/.audioqc`.
+
 ### Claude sem chave de API
 
 Na aba **Claude**, **Copiar para o Claude** copia as instruções e as medições; clique em **Abrir claude.ai**, cole (⌘V) e envie. Em *Preferências → Geral*, escolha a linguagem (operador ou técnico) e descreva o **setup** (mesa, canais, instrumentos): o Claude usa isso para dizer *"baixe o canal 4 (baixo)"*.
@@ -124,7 +143,7 @@ yt-dlp -x --audio-format wav -o 'yt.%(ext)s' 'https://www.youtube.com/watch?v=..
 swift run -c release audioqc yt.wav --target youtube --kind music
 ```
 
-Opções: `--kind music|speech|mixed`, `--target youtube|spotify|apple|podcast|live|ebu|atsc`, `--operador` (resumo em linguagem simples), `--salvar-ref ref.json` / `--ref ref.json` (live de referência), `--setup "voz, violão, baixo…"`, `--json` (relatório), `--prompt` (texto pronto para colar no claude.ai), `--ai` (chama a API; requer `ANTHROPIC_API_KEY`).
+Opções: `--kind music|speech|mixed`, `--target youtube|spotify|apple|podcast|live|ebu|atsc`, `--operador` (resumo em linguagem simples), `--salvar-ref ref.json` / `--ref ref.json` (live de referência), `--stems` (separa e mede instrumentos com o Demucs; `--stems-seconds 60`) ou `--stems-dir pasta` (stems já separados), `--setup "voz, violão, baixo…"`, `--json` (relatório), `--prompt` (texto pronto para colar no claude.ai), `--ai` (chama a API; requer `ANTHROPIC_API_KEY`).
 
 Exemplo — salvar uma live boa e comparar a de hoje:
 

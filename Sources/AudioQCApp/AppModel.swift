@@ -78,6 +78,10 @@ final class AppModel: ObservableObject {
     @Published var referenceStatus: String?
     /// Leitura do áudio de referência importado (o que ele tem, o que não copiar).
     @Published var referenceReading: [String] = []
+    /// Última análise por instrumento (Demucs) e seus achados.
+    @Published var stemReport: StemReport?
+    @Published var stemBusy = false
+    @Published var stemStatus: String?
     @Published var settings: AppSettings { didSet { persist(); applyLiveSettings() } }
 
     var target: LoudnessTarget { LoudnessTarget.all.first { $0.name == settings.targetName } ?? .youtube }
@@ -237,6 +241,10 @@ final class AppModel: ObservableObject {
         if now.timeIntervalSince(lastFindings) >= 1 {
             findings = Diagnostics.evaluate(meter: snap, spectrum: spectrum, target: target, kind: settings.kind,
                                             live: true, reference: reference)
+            // achados por instrumento valem por 10 minutos (depois a mix já pode ter mudado)
+            if let st = stemReport, now.timeIntervalSince(st.createdAt) < 600 {
+                findings = (Diagnostics.stemFindings(st, kind: settings.kind, reference: reference) + findings).sorted { $0.severity > $1.severity }
+            }
             operatorSummary = Diagnostics.operatorSummary(findings)
             lastFindings = now
         }
@@ -260,6 +268,7 @@ final class AppModel: ObservableObject {
                               alerts: alerts, findings: findings,
                               userNote: userNote.isEmpty ? nil : userNote,
                               audience: settings.audience, setup: settings.setup, reference: reference)
+            .withStems(stemReport)
     }
 
     /// Copia o pedido completo (instruções + métricas) para colar numa conversa no claude.ai.

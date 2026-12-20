@@ -76,6 +76,8 @@ public struct MixReference: Codable, Sendable {
     /// LTAS 1/3 oitava relativo ao total (dB).
     public var bandsDB: [Double]
     public var seconds: Double
+    /// Loudness de cada instrumento relativo à mix (LU), se a referência passou pelo Demucs.
+    public var stemsRelativeLU: [String: Double]?
 
     public init(name: String, kind: ContentKind, meter: MeterSnapshot, spectrum: SpectrumSnapshot) {
         self.name = name

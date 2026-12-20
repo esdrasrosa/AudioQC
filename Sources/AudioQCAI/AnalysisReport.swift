@@ -44,6 +44,8 @@ public struct AnalysisReport: Codable, Sendable {
     public var setup: String?
     public var reference: String?
     public var referenceDeltasDB: [RegionDelta]?
+    /// Medição por instrumento (Demucs), quando foi feita.
+    public var stems: StemReport?
 
     public init(reason: String, source: String, kind: ContentKind, target: LoudnessTarget,
                 meter: MeterSnapshot, spectrum: SpectrumSnapshot?, history: [MetricSample],
@@ -89,6 +91,12 @@ public struct AnalysisReport: Codable, Sendable {
         self.userNote = userNote
     }
 
+    public func withStems(_ s: StemReport?) -> AnalysisReport {
+        var r = self
+        r.stems = s
+        return r
+    }
+
     public func json() -> String {
         let enc = JSONEncoder()
         enc.outputFormatting = [.sortedKeys]
@@ -117,8 +125,11 @@ public enum PromptBuilder {
     - effectiveBandwidthHz + bandwidthIsBrickwall=true: degrau de codec/baixo bitrate.
     - localFindings vêm de regras determinísticas; confirme, refine ou conteste com base nos números.
     - setup: equipamento e instrumentos/canais da live — use para nomear canais concretos.
-    Sem o áudio, a atribuição a instrumentos é inferência pela faixa de frequência: diga "provavelmente" \
-    e sugira confirmar ouvindo o canal sozinho (botão SOLO/PFL da mesa).
+    - stems (opcional): instrumentos separados pelo Demucs (vocals, drums, bass, other) e medidos sozinhos; \
+    relativeToMixLU = loudness do instrumento − loudness da mix; vocalToAccompanimentLU = voz − (bateria+baixo+outros). \
+    A separação tem vazamento de alguns dB; trate diferenças < 2 LU como iguais.
+    Sem stems, a atribuição a instrumentos é inferência pela faixa de frequência: diga "provavelmente" \
+    e sugira confirmar ouvindo o canal sozinho (botão SOLO/PFL da mesa). Com stems, fale do instrumento com confiança.
     """
 
     public static let technical = """

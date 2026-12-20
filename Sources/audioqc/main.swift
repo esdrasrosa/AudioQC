@@ -17,12 +17,15 @@ func usage() -> Never {
          audioqc <arquivo.wav> [--target youtube|spotify|apple|podcast|live|ebu|atsc]
                  [--kind music|speech|mixed] [--operador] [--setup "voz, violão, baixo…"]
                  [--salvar-ref ref.json] [--ref ref.json]
-                 [--json] [--prompt] [--ai] [--model ID]
+                 [--stems | --stems-dir pasta] [--json] [--prompt] [--ai] [--model ID]
 
       --operador     resumo em linguagem simples para quem opera a live (e Claude no mesmo tom)
       --salvar-ref   salva a "impressão digital" deste áudio como referência de som bom
       --ref          compara com uma referência salva (graves/voz/agudos a mais ou a menos)
       --prompt       imprime o texto pronto para colar numa conversa no claude.ai
+      --stems        separa voz/bateria/baixo/outros com o Demucs e mede cada um
+                     (trecho do meio do arquivo; --stems-seconds N, padrão 60; --python caminho)
+      --stems-dir D  usa stems já separados (D/vocals.wav, drums.wav, bass.wav, other.wav)
 
     """.data(using: .utf8)!)
     exit(2)
@@ -42,6 +45,10 @@ var operatorMode = false
 var setup: String?
 var saveRef: String?
 var refPath: String?
+var wantStems = false
+var stemsDir: String?
+var stemsSeconds = 60.0
+var pythonPath: String?
 var i = 0
 while i < args.count {
     switch args[i] {
@@ -67,6 +74,19 @@ while i < args.count {
         i += 1
         guard i < args.count else { usage() }
         refPath = args[i]
+    case "--stems": wantStems = true
+    case "--stems-dir":
+        i += 1
+        guard i < args.count else { usage() }
+        stemsDir = args[i]
+    case "--stems-seconds":
+        i += 1
+        guard i < args.count, let v = Double(args[i]), v >= 10 else { usage() }
+        stemsSeconds = v
+    case "--python":
+        i += 1
+        guard i < args.count else { usage() }
+        pythonPath = args[i]
     case "--json": wantJSON = true
     case "--prompt": wantPrompt = true
     case "--ai": wantAI = true
@@ -95,23 +115,60 @@ if let refPath {
     do { reference = try MixReference.load(from: URL(fileURLWithPath: refPath)) }
     catch { FileHandle.standardError.write("erro ao ler referência: \(error)\n".data(using: .utf8)!); exit(1) }
 }
+var stemReport: StemReport?
+if let stemsDir {
+    do {
+        let (st, rate) = try DemucsRunner.loadStems(dir: URL(fileURLWithPath: stemsDir))
+        stemReport = StemAnalyzer.analyze(stems: st, sampleRate: rate, model: "stems próprios")
+    } catch { FileHandle.standardError.write("erro nos stems: \(error.localizedDescription)\n".data(using: .utf8)!); exit(1) }
+} else if wantStems {
+    let runner = DemucsRunner(pythonPath: pythonPath)
+    let total = audio.channels[0].count
+    let n = min(total, Int(stemsSeconds * audio.sampleRate))
+    let start = (total - n) / 2
+    let l = Array(audio.channels[0][start..<start + n])
+    let r = chCount == 2 ? Array(audio.channels[1][start..<start + n]) : nil
+    FileHandle.standardError.write(String(format: "Separando instrumentos com o Demucs (%.0f s do meio do arquivo)…\n", Double(n) / audio.sampleRate).data(using: .utf8)!)
+    let t0 = Date()
+    do { stemReport = try runner.analyze(left: l, right: r, sampleRate: audio.sampleRate) }
+    catch { FileHandle.standardError.write("\(error.localizedDescription)\n".data(using: .utf8)!); exit(1) }
+    FileHandle.standardError.write(String(format: "Demucs levou %.0f s.\n", Date().timeIntervalSince(t0)).data(using: .utf8)!)
+}
 if let saveRef {
     guard let specSnap else { FileHandle.standardError.write("áudio curto demais para referência\n".data(using: .utf8)!); exit(1) }
-    let ref = MixReference(name: (path as NSString).lastPathComponent, kind: kind, meter: snap, spectrum: specSnap)
-    do { try ref.save(to: URL(fileURLWithPath: saveRef)); print("Referência salva em \(saveRef)") }
+    var ref = MixReference(name: (path as NSString).lastPathComponent, kind: kind, meter: snap, spectrum: specSnap)
+    ref.stemsRelativeLU = stemReport?.relativeLevels
+    do { try ref.save(to: URL(fileURLWithPath: saveRef)); print("Referência salva em \(saveRef)" + (stemReport != nil ? " (com níveis por instrumento)" : "")) }
     catch { FileHandle.standardError.write("erro ao salvar: \(error)\n".data(using: .utf8)!); exit(1) }
 }
-let findings = Diagnostics.evaluate(meter: snap, spectrum: specSnap, target: target, kind: kind,
+var findings = Diagnostics.evaluate(meter: snap, spectrum: specSnap, target: target, kind: kind,
                                     live: false, reference: reference)
-let report = AnalysisReport(reason: "Análise de arquivo", source: (path as NSString).lastPathComponent,
+if let stemReport {
+    findings = (Diagnostics.stemFindings(stemReport, kind: kind, reference: reference) + findings)
+        .sorted { $0.severity > $1.severity }
+}
+var report = AnalysisReport(reason: "Análise de arquivo", source: (path as NSString).lastPathComponent,
                             kind: kind, target: target, meter: snap, spectrum: specSnap,
                             history: analyzer.history, alerts: alerts, findings: findings,
                             audience: operatorMode ? .operador : .tecnico, setup: setup, reference: reference)
+report.stems = stemReport
 
 if wantJSON { print(report.json()); exit(0) }
 if wantPrompt { print(PromptBuilder.clipboard(report)); exit(0) }
 
+func printStems() {
+    guard let st = stemReport else { return }
+    print(String(format: "\nINSTRUMENTOS (%@, %.0f s) — em relação à mix:", st.model, st.seconds))
+    for m in st.stems {
+        let v = m.relativeToMixLU
+        let bar = v.isFinite ? String(repeating: "█", count: max(0, Int((v + 20) / 1))) : ""
+        print("  " + m.kind.shortLabel.padding(toLength: 8, withPad: " ", startingAt: 0) + String(format: "%6.1f LU  (%5.1f LUFS, ativo %3.0f%%) ", v, m.loudnessLUFS, m.activity * 100) + bar)
+    }
+    if let vta = st.vocalToAccompanimentLU { print(String(format: "  Voz − acompanhamento: %+.1f LU", vta)) }
+}
+
 if operatorMode {
+    printStems()
     let sum = Diagnostics.operatorSummary(findings)
     let light = ["ok": "🟢", "info": "🟢", "warning": "🟡", "critical": "🔴"][sum.status.rawValue] ?? ""
     print("\n\(light) \(sum.headline)\n")
@@ -127,6 +184,7 @@ if operatorMode {
 
 if !operatorMode {
 printTechnical()
+printStems()
 }
 
 func f(_ x: Double, _ d: Int = 1) -> String { x.isFinite ? String(format: "%.\(d)f", x) : "−∞" }

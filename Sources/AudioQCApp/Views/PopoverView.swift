@@ -197,7 +197,7 @@ struct PopoverView: View {
             }
 
             Picker("", selection: $tab) {
-                Text("Operador").tag(3); Text("RTA").tag(0); Text("Técnico").tag(1); Text("Claude").tag(2)
+                Text("Operador").tag(3); Text("RTA").tag(0); Text("Instr.").tag(4); Text("Técnico").tag(1); Text("Claude").tag(2)
             }.pickerStyle(.segmented).labelsHidden()
             .onAppear { if tab == -1 { tab = model.settings.audience == .operador ? 3 : 0 } }
 
@@ -216,6 +216,8 @@ struct PopoverView: View {
                 }
             case 1:
                 ScrollView { FindingsList(findings: model.findings, limit: 12) }.frame(maxHeight: 220)
+            case 4:
+                ScrollView { InstrumentsView() }.frame(maxHeight: 260)
             default:
                 AIPanel()
             }
@@ -256,6 +258,7 @@ struct SidePanel: View {
             Picker("", selection: Binding(get: { current }, set: { tab = $0 })) {
                 Text("Operador").tag(0)
                 Text("Referência").tag(1)
+                Text("Instrumentos").tag(4)
                 Text("Técnico").tag(2)
                 Text("Claude").tag(3)
             }
@@ -274,6 +277,8 @@ struct SidePanel: View {
                 ScrollView { ReferenceCompareView().frame(maxWidth: .infinity, alignment: .leading) }
             case 2:
                 ScrollView { FindingsList(findings: model.findings, limit: 40) }
+            case 4:
+                ScrollView { InstrumentsView().frame(maxWidth: .infinity, alignment: .leading) }
             default:
                 AIPanel(maxHeight: .infinity)
             }

@@ -235,5 +235,29 @@ final class AudioQCCoreTests: XCTestCase {
         XCTAssertTrue(json.contains("integratedLUFS"))
         XCTAssertLessThanOrEqual(rep.last30s.count, 32)
     }
+
+    func testStemLevelsAndReference() {
+        func stems(bass: Float) -> [StemKind: (left: [Float], right: [Float]?)] {
+            let fs = 44_100.0, n = Int(fs * 15)
+            var v = [Float](repeating: 0, count: n), b = v, o = v
+            for i in 0..<n {
+                let t = Double(i) / fs
+                v[i] = Float(0.2 * sin(2 * .pi * 440 * t) + 0.1 * sin(2 * .pi * 880 * t))
+                b[i] = bass * Float(0.25 * sin(2 * .pi * 82.4 * t))
+                o[i] = Float(0.08 * sin(2 * .pi * 330 * t))
+            }
+            return [.vocals: (v, v), .bass: (b, b), .other: (o, o)]
+        }
+        let good = StemAnalyzer.analyze(stems: stems(bass: 1), sampleRate: 44_100)
+        let loud = StemAnalyzer.analyze(stems: stems(bass: 2), sampleRate: 44_100)
+        XCTAssertEqual(loud.stem(.bass)!.loudnessLUFS - good.stem(.bass)!.loudnessLUFS, 6.02, accuracy: 0.1)
+        var ref = MixReference(name: "boa", kind: .music, meter: AudioAnalyzer(sampleRate: 44_100, channelCount: 2).snapshot(),
+                               spectrum: SpectrumAnalyzer(sampleRate: 44_100).analyze(left: [Float](repeating: 0, count: 8192),
+                                                                                       right: [Float](repeating: 0, count: 8192), hopSeconds: 0.1))
+        ref.stemsRelativeLU = good.relativeLevels
+        let f = Diagnostics.stemFindings(loud, kind: .music, reference: ref)
+        XCTAssertEqual(f.count, 1)
+        XCTAssertTrue(f.first?.operatorTitle?.hasPrefix("Baixo") ?? false)
+    }
 }
 #endif

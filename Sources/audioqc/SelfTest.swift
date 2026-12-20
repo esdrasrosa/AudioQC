@@ -118,6 +118,8 @@ func runSelfTest() -> Int32 {
     expectTrue("Operador: live a −30 LUFS → 'som BAIXO, suba o MASTER'",
                sum.status == .warning && (sum.steps.first?.problem.contains("BAIXO") ?? false) && (sum.steps.first?.text.contains("MASTER") ?? false))
 
+    stemChecks()
+
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("audioqc-selftest.wav")
     let w = sine(440, amp: 1.2, seconds: 0.1)
     if (try? WAV.writeFloat32(url: url, sampleRate: fs, channels: [w, w])) != nil,
@@ -183,4 +185,58 @@ private func referenceScenario() -> (grave: Double, medio: Double) {
     let ref = MixReference(name: "boa", kind: .music, meter: meter, spectrum: mix(1))
     let d = ref.compare(mix(2))
     return (d.first { $0.region == "Grave" }?.deltaDB ?? .nan, d.first { $0.region == "Médio" }?.deltaDB ?? .nan)
+}
+
+/// Instrumentos sintéticos (sem Demucs): confere a medição por instrumento e a comparação com a referência.
+func syntheticStems(vocal: Double = 1, bass: Double = 1, seconds: Double = 20, fs: Double = 44_100) -> [StemKind: (left: [Float], right: [Float]?)] {
+    let n = Int(seconds * fs)
+    var v = [Float](repeating: 0, count: n), d = v, b = v, o = v
+    var seed: UInt32 = 12345
+    func rnd() -> Float { seed = seed &* 1_664_525 &+ 1_013_904_223; return Float(seed >> 8) / Float(1 << 24) * 2 - 1 }
+    for i in 0..<n {
+        let t = Double(i) / fs
+        // voz: harmônicos de 220 Hz com vibrato e frases (3 s cantando, 1 s pausa)
+        let sing = t.truncatingRemainder(dividingBy: 4) < 3 ? 1.0 : 0.0
+        var x = 0.0
+        for h in 1...12 { x += sin(2 * .pi * 220 * Double(h) * t + 0.3 * sin(2 * .pi * 5 * t)) / Double(h) }
+        v[i] = Float(0.22 * vocal * sing * x)
+        // bateria: ruído com decaimento a cada 0,5 s
+        let ph = t.truncatingRemainder(dividingBy: 0.5)
+        d[i] = Float(0.5 * exp(-ph * 25)) * rnd()
+        // baixo: 82 Hz
+        b[i] = Float(0.25 * bass * sin(2 * .pi * 82.4 * t))
+        // outros: acorde
+        o[i] = Float(0.06 * (sin(2 * .pi * 330 * t) + sin(2 * .pi * 415 * t) + sin(2 * .pi * 494 * t)))
+    }
+    return [.vocals: (v, v), .drums: (d, d), .bass: (b, b), .other: (o, o)]
+}
+
+private func stemChecks() {
+    let fs = 44_100.0
+    let a = StemAnalyzer.analyze(stems: syntheticStems(), sampleRate: fs)
+    let b = StemAnalyzer.analyze(stems: syntheticStems(bass: 2), sampleRate: fs)
+    let la = a.stem(.bass)?.loudnessLUFS ?? .nan, lb = b.stem(.bass)?.loudnessLUFS ?? .nan
+    expect("Instrumentos: baixo ×2 mede +6 dB (LU)", lb - la, 6.02, 0.15)
+    expect("Instrumentos: voz igual nos dois (LU)",
+           (b.stem(.vocals)?.loudnessLUFS ?? .nan) - (a.stem(.vocals)?.loudnessLUFS ?? .nan), 0, 0.05)
+    expectTrue("Instrumentos: voz ativa ~75% do tempo", abs((a.stem(.vocals)?.activity ?? 0) - 0.75) < 0.12)
+
+    // referência com os níveis da mix boa → mix com baixo +6 dB
+    var ref = MixReference(name: "boa", kind: .music, meter: AudioAnalyzer(sampleRate: fs, channelCount: 2).snapshot(),
+                           spectrum: SpectrumAnalyzer(sampleRate: fs).analyze(left: [Float](repeating: 0, count: 8192),
+                                                                               right: [Float](repeating: 0, count: 8192), hopSeconds: 0.1))
+    ref.stemsRelativeLU = a.relativeLevels
+    let fb = Diagnostics.stemFindings(b, kind: .music, reference: ref)
+    expectTrue("Instrumentos: aponta 'Baixo mais alto que na referência'",
+               fb.contains { ($0.operatorTitle ?? "").hasPrefix("Baixo") && ($0.operatorTitle ?? "").contains("mais alto") })
+    expectTrue("Instrumentos: não acusa voz/bateria na mix boa",
+               Diagnostics.stemFindings(a, kind: .music, reference: ref).isEmpty)
+
+    let buried = StemAnalyzer.analyze(stems: syntheticStems(vocal: 0.2), sampleRate: fs)
+    expectTrue("Instrumentos: voz −14 dB → 'voz enterrada'",
+               Diagnostics.stemFindings(buried, kind: .music).contains { ($0.operatorTitle ?? "").contains("enterrada") })
+    print(String(format: "   (mix boa: voz %+.1f, bateria %+.1f, baixo %+.1f, outros %+.1f LU da mix; voz−acomp. %+.1f LU)",
+                 a.stem(.vocals)?.relativeToMixLU ?? .nan, a.stem(.drums)?.relativeToMixLU ?? .nan,
+                 a.stem(.bass)?.relativeToMixLU ?? .nan, a.stem(.other)?.relativeToMixLU ?? .nan,
+                 a.vocalToAccompanimentLU ?? .nan))
 }
