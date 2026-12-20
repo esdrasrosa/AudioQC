@@ -52,6 +52,8 @@ public struct MeterSnapshot: Codable, Sendable {
     public var momentaryLUFS: Double
     public var shortTermLUFS: Double
     public var integratedLUFS: Double
+    /// Loudness integrado (com gating) só dos últimos 30 s — "como está a live agora".
+    public var recentLoudnessLUFS: Double?
     public var loudnessRangeLU: Double
     public var maxMomentaryLUFS: Double
     public var maxShortTermLUFS: Double
@@ -259,6 +261,7 @@ public final class AudioAnalyzer {
             momentaryLUFS: loudness.momentary,
             shortTermLUFS: S,
             integratedLUFS: I,
+            recentLoudnessLUFS: recentLoudness(),
             loudnessRangeLU: loudness.loudnessRange,
             maxMomentaryLUFS: maxM,
             maxShortTermLUFS: maxS,
@@ -285,6 +288,14 @@ public final class AudioAnalyzer {
             silenceSeconds: silenceRun,
             isSilent: silenceRun >= 0.5
         )
+    }
+
+    /// Integrated (BS.1770, gates −70/−10) dos últimos 30 s.
+    public func recentLoudness(seconds: Double = 30) -> Double? {
+        let blocks = loudness.gatingBlocks.suffix(Int(seconds * 10))
+        guard blocks.count >= 30 else { return nil }
+        let v = LoudnessMeter.gatedLoudness(Array(blocks), relativeGateLU: -10)
+        return v.isFinite ? v : nil
     }
 
     /// Cópia das últimas `spectrumSize` amostras (ordem cronológica) para FFT.

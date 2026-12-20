@@ -193,7 +193,9 @@ public final class SpectrumAnalyzer {
             displayFrequencies: freqs,
             tonalBalance: tonalBalance(ltasSource, bandsDB: ltasMidBands),
             effectiveBandwidthHz: bw.hz,
-            hum: detectHum(haveQuiet ? quietBins : ltasSource),
+            // Zumbido só nas pausas: nota grave sustentada (baixo) também é uma linha espectral,
+            // mas some nas pausas; zumbido de rede continua.
+            hum: haveQuiet ? detectHum(quietBins) : nil,
             resonances: detectResonances(ltasSource),
             lrDifferenceByBand: zip(ltasLBands, ltasRBands).map { $0 - $1 },
             ltasSeconds: ltasActiveSeconds,

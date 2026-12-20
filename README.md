@@ -28,6 +28,27 @@ Captura o áudio **do sistema, de um app (ex.: navegador com YouTube) ou de uma 
 └─────────────────────────────────────────────────────────────┘
 ```
 
+## Para quem opera a live (modo Operador)
+
+A aba **Operador** (padrão) troca números por instruções:
+
+- **Semáforo** 🟢🟡🔴 (também na barra de menus) e uma frase: *"Ajuste recomendado: o som da live está BAIXO"*.
+- **Até 4 passos "faça agora"**, cada um com *onde mexer* (mesa, OBS, canal), *o quê*, *quanto* e *como saber que deu certo*. "Por quê?" mostra o detalhe técnico.
+- **"Não mexa"**: o que já está bom.
+- O volume é julgado pelos **últimos 30 s** (o que importa numa live), não pela média da sessão inteira.
+
+### Live de referência ("é assim que deve soar")
+
+Num trecho em que o som está bom, use **Referência → Salvar som atual como referência**. A partir daí o app compara o equilíbrio da live com ele, em relação à faixa da voz, e diz por região e instrumento provável:
+
+> *Graves (baixo e bumbo): 6 dB acima da live de referência → abaixe um pouco o fader do baixo (ou do bumbo) — 2 a 3 dB…*
+
+Isso é o mais perto de "o baixo está alto" que dá para chegar sem separar instrumentos: a atribuição é por faixa de frequência (graves = baixo/bumbo, 2–4 kHz = clareza da voz/guitarra, 6 kHz+ = pratos e "S"). Para confirmar, ouça o canal sozinho (SOLO/PFL).
+
+### Claude sem chave de API
+
+Na aba **Claude**, **Copiar para o Claude** copia as instruções e as medições; clique em **Abrir claude.ai**, cole (⌘V) e envie. Em *Preferências → Geral*, escolha a linguagem (operador ou técnico) e descreva o **setup** (mesa, canais, instrumentos): o Claude usa isso para dizer *"baixe o canal 4 (baixo)"*.
+
 ## O que é medido
 
 | Área | Métricas |
@@ -97,7 +118,17 @@ yt-dlp -x --audio-format wav -o 'yt.%(ext)s' 'https://www.youtube.com/watch?v=..
 swift run -c release audioqc yt.wav --target youtube --kind music
 ```
 
-Opções: `--kind music|speech|mixed`, `--target youtube|spotify|apple|podcast|live|ebu|atsc`, `--json` (relatório), `--prompt` (vê exatamente o que vai para o Claude), `--ai` (chama a API; requer `ANTHROPIC_API_KEY`).
+Opções: `--kind music|speech|mixed`, `--target youtube|spotify|apple|podcast|live|ebu|atsc`, `--operador` (resumo em linguagem simples), `--salvar-ref ref.json` / `--ref ref.json` (live de referência), `--setup "voz, violão, baixo…"`, `--json` (relatório), `--prompt` (texto pronto para colar no claude.ai), `--ai` (chama a API; requer `ANTHROPIC_API_KEY`).
+
+Exemplo — salvar uma live boa e comparar a de hoje:
+
+```bash
+swift run -c release audioqc live_boa.wav --kind music --salvar-ref ref.json
+```
+
+```bash
+swift run -c release audioqc live_hoje.wav --kind music --ref ref.json --operador
+```
 
 Dica: o YouTube já entrega áudio normalizado/encodado (Opus ~128–160 kbps, corte ~16–20 kHz). Para avaliar *a sua transmissão*, compare o WAV do que sai da sua placa/OBS com o que volta do YouTube — diferenças em Integrated, True Peak (o encode costuma subir picos), banda efetiva e LRA mostram o que a plataforma fez.
 
@@ -120,7 +151,8 @@ scripts/build-app.sh      monta e assina build/AudioQC.app
 - Captura por app usa `CATapDescription(stereoMixdownOfProcesses:)`; captura do sistema usa tap ligado ao dispositivo de saída sem mixdown (abordagem do LUFSBar, que reporta energia correta). Se o nível por app divergir do sistema, use *Calibração de entrada* nas Preferências.
 - Entrada mono é medida como 1 canal (BS.1770); marque *Forçar mono* para somar L+R de fontes estéreo.
 - True Peak usa sinc janelado (Hann) de 12 taps/fase, não o filtro exato do Anexo 2 da BS.1770; o teste em fs/4 passa com tolerância de 0.6 dB. Para certificação, compare com um medidor de referência.
-- Zumbido/ressonâncias são heurísticas (indicativas); a detecção de zumbido usa o espectro das pausas quando há pausas.
+- Zumbido/ressonâncias são heurísticas (indicativas). O zumbido só é procurado nas pausas (nota grave sustentada de baixo também parece zumbido na média), então em música contínua sem pausas ele não é reportado.
+- "Qual instrumento" é inferido pela faixa de frequência, não medido. Medir o volume de cada instrumento exige separação de fontes (ex.: Demucs) — próximo passo possível.
 
 ## Referências
 

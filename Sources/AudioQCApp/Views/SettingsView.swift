@@ -11,6 +11,22 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Form {
+                Section("Quem vai ler as dicas") {
+                    Picker("Linguagem", selection: $model.settings.audience) {
+                        ForEach(Audience.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    Text("Setup da live (equipamento e canais) — o Claude usa para dizer em qual canal mexer:")
+                        .font(.caption)
+                    TextEditor(text: $model.settings.setup)
+                        .font(.caption).frame(height: 60)
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(.quaternary))
+                    Text("Ex.: Mesa Behringer X32 → USB → OBS. Canais: 1 voz pastor (Shure SM58), 2 voz backing, 3 violão, 4 baixo (direct), 5 teclado, 6–8 bateria.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .tabItem { Label("Geral", systemImage: "person.2") }
+
+            Form {
                 Section("Claude") {
                     Picker("Backend", selection: $model.settings.claude.backend) {
                         ForEach(ClaudeConfig.Backend.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -30,6 +46,8 @@ struct SettingsView: View {
                         TextField("Caminho do 'claude' (vazio = procurar)", text: $model.settings.claude.cliPath)
                         Text("Usa sua sessão do Claude Code: `claude -p`.").font(.caption).foregroundStyle(.secondary)
                     }
+                    Text("Sem chave nem Claude Code? Use o botão 'Copiar para o Claude' na aba Claude e cole numa conversa no claude.ai.")
+                        .font(.caption).foregroundStyle(.secondary)
                     Toggle("Análise automática nos gatilhos", isOn: $model.settings.autoAI)
                     Stepper("Intervalo mínimo entre análises automáticas: \(Int(model.settings.autoAICooldown)) s",
                             value: $model.settings.autoAICooldown, in: 30...1800, step: 30)
@@ -55,7 +73,7 @@ struct SettingsView: View {
             .tabItem { Label("Medição", systemImage: "gauge") }
         }
         .padding()
-        .frame(width: 520, height: 380)
+        .frame(width: 560, height: 420)
     }
 
     private func stepper(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ step: Double, _ unit: String) -> some View {

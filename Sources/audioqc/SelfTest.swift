@@ -91,20 +91,11 @@ func runSelfTest() -> Int32 {
     let snap = sp.analyze(left: k1, right: k1, hopSeconds: 0.1)
     expect("RTA: seno 1 kHz 0 dBFS na banda de 1 kHz", snap.rtaMid[thirdOctaveCenters.firstIndex(of: 1000)!], 0, 0.5)
 
-    let sp2 = SpectrumAnalyzer(sampleRate: fs)
-    for _ in 0..<20 {
-        let x: [Float] = (0..<8192).map { i in
-            let t = Double(i) / fs
-            let h1: Double = 0.05 * sin(2 * Double.pi * 60 * t)
-            let h2: Double = 0.03 * sin(2 * Double.pi * 120 * t)
-            let h3: Double = 0.02 * sin(2 * Double.pi * 180 * t)
-            let noise: Double = Double.random(in: -0.01...0.01, using: &rng)
-            return Float(h1 + h2 + h3 + noise)
-        }
-        _ = sp2.analyze(left: x, right: x, hopSeconds: 0.17)
-    }
-    let z = [Float](repeating: 0, count: 8192)
-    expectTrue("Zumbido de 60 Hz detectado", sp2.analyze(left: z, right: z, hopSeconds: 0).hum?.fundamentalHz == 60)
+    expectTrue("Zumbido de 60 Hz detectado nas pausas", humScenario(hum: true, pauses: true) == 60)
+    expectTrue("Nota de baixo (58 Hz) não vira zumbido", humScenario(hum: false, pauses: false, bassNote: 58) == nil)
+    let deltas = referenceScenario()
+    expect("Referência: baixo 2× → Grave (dB)", deltas.grave, 6, 1)
+    expect("Referência: baixo 2× → Médio (dB)", deltas.medio, 0, 1)
 
     let sp3 = SpectrumAnalyzer(sampleRate: fs)
     let freqs = stride(from: 50.0, to: 8000, by: 37.0).map { $0 }
@@ -121,6 +112,12 @@ func runSelfTest() -> Int32 {
     }
     expect("Corte de banda em 8 kHz (kHz)", bw / 1000, 8.2, 1.2)
 
+    let quiet = sine(1000, amp: pow(10, -30.0 / 20), seconds: 15)
+    let qa = run(quiet, quiet)
+    let sum = Diagnostics.operatorSummary(Diagnostics.evaluate(meter: qa.snapshot(), spectrum: nil, target: .youtube, kind: .music, live: true))
+    expectTrue("Operador: live a −30 LUFS → 'som BAIXO, suba o MASTER'",
+               sum.status == .warning && (sum.steps.first?.problem.contains("BAIXO") ?? false) && (sum.steps.first?.text.contains("MASTER") ?? false))
+
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("audioqc-selftest.wav")
     let w = sine(440, amp: 1.2, seconds: 0.1)
     if (try? WAV.writeFloat32(url: url, sampleRate: fs, channels: [w, w])) != nil,
@@ -132,4 +129,58 @@ func runSelfTest() -> Int32 {
 
     print("\n\(passed) ok, \(failures) falha(s)")
     return failures == 0 ? 0 : 1
+}
+
+private func humScenario(hum: Bool, pauses: Bool, bassNote: Double? = nil) -> Double? {
+    let sp = SpectrumAnalyzer(sampleRate: 48_000)
+    var rng = SystemRandomNumberGenerator()
+    var snap: SpectrumSnapshot?
+    for frame in 0..<90 {
+        let program = !pauses || frame % 3 != 0
+        var x = [Float](repeating: 0, count: 8192)
+        for i in 0..<8192 {
+            let t = Double(i + frame * 8192) / 48_000
+            var v: Double = Double.random(in: -0.001...0.001, using: &rng)
+            if hum {
+                v += 0.01 * sin(2 * Double.pi * 60 * t)
+                v += 0.005 * sin(2 * Double.pi * 180 * t)
+            }
+            if program {
+                v += 0.2 * sin(2 * Double.pi * 220 * t)
+                v += 0.1 * sin(2 * Double.pi * 660 * t)
+                v += Double.random(in: -0.05...0.05, using: &rng)
+                if let b = bassNote { v += 0.3 * sin(2 * Double.pi * b * t) }
+            }
+            x[i] = Float(v)
+        }
+        snap = sp.analyze(left: x, right: x, hopSeconds: 0.17)
+    }
+    return snap?.hum?.fundamentalHz
+}
+
+private func referenceScenario() -> (grave: Double, medio: Double) {
+    func mix(_ bassGain: Double) -> SpectrumSnapshot {
+        let sp = SpectrumAnalyzer(sampleRate: 48_000)
+        var rng = SystemRandomNumberGenerator()
+        var snap: SpectrumSnapshot!
+        for frame in 0..<40 {
+            var x = [Float](repeating: 0, count: 8192)
+            for i in 0..<8192 {
+                let t = Double(i + frame * 8192) / 48_000
+                var v: Double = bassGain * 0.2 * sin(2 * Double.pi * 82 * t)
+                for h in 1...12 {
+                    let hh = Double(h)
+                    v += 0.05 / hh * sin(2 * Double.pi * 200 * hh * t)
+                }
+                v += Double.random(in: -0.01...0.01, using: &rng)
+                x[i] = Float(v)
+            }
+            snap = sp.analyze(left: x, right: x, hopSeconds: 0.17)
+        }
+        return snap
+    }
+    let meter = run(sine(1000, amp: 0.1, seconds: 1), nil).snapshot()
+    let ref = MixReference(name: "boa", kind: .music, meter: meter, spectrum: mix(1))
+    let d = ref.compare(mix(2))
+    return (d.first { $0.region == "Grave" }?.deltaDB ?? .nan, d.first { $0.region == "Médio" }?.deltaDB ?? .nan)
 }

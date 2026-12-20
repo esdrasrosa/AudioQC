@@ -133,20 +133,58 @@ final class AudioQCCoreTests: XCTestCase {
         let idx = thirdOctaveCenters.firstIndex(of: 1000)!
         XCTAssertEqual(snap.rtaMid[idx], 0, accuracy: 0.5)
 
-        // ruído rosa-ish + zumbido de 60 Hz e harmônicos
-        let sp2 = SpectrumAnalyzer(sampleRate: fs)
+        // live com pausas: zumbido de 60 Hz contínuo, programa em 2 de cada 3 quadros
+        XCTAssertEqual(humScenario(hum: true, pauses: true), 60)
+        // nota de baixo de 55–65 Hz sem pausas não pode virar "zumbido"
+        XCTAssertNil(humScenario(hum: false, pauses: false, bassNote: 58))
+    }
+
+    func humScenario(hum: Bool, pauses: Bool, bassNote: Double? = nil) -> Double? {
+        let sp = SpectrumAnalyzer(sampleRate: fs)
         var rng = SystemRandomNumberGenerator()
-        for _ in 0..<20 {
+        var snap: SpectrumSnapshot?
+        for frame in 0..<90 {
+            let program = !pauses || frame % 3 != 0
             let x: [Float] = (0..<8192).map { i in
-                let t = Double(i) / 48_000
-                let hum = 0.05 * sin(2 * .pi * 60 * t) + 0.03 * sin(2 * .pi * 120 * t) + 0.02 * sin(2 * .pi * 180 * t)
-                return Float(hum + Double.random(in: -0.01...0.01, using: &rng))
+                let t = Double(i + frame * 8192) / 48_000
+                var v = Double.random(in: -0.001...0.001, using: &rng)
+                if hum { v += 0.01 * sin(2 * .pi * 60 * t) + 0.005 * sin(2 * .pi * 180 * t) }
+                if program {
+                    v += 0.2 * sin(2 * .pi * 220 * t) + 0.1 * sin(2 * .pi * 660 * t) + Double.random(in: -0.05...0.05, using: &rng)
+                    if let b = bassNote { v += 0.3 * sin(2 * .pi * b * t) }
+                }
+                return Float(v)
             }
-            _ = sp2.analyze(left: x, right: x, hopSeconds: 0.17)
+            snap = sp.analyze(left: x, right: x, hopSeconds: 0.17)
         }
-        let x = [Float](repeating: 0, count: 8192)
-        let snap2 = sp2.analyze(left: x, right: x, hopSeconds: 0) // não entra no LTAS (silêncio)
-        XCTAssertEqual(snap2.hum?.fundamentalHz, 60)
+        return snap?.hum?.fundamentalHz
+    }
+
+    func testReferenceComparisonFindsLouderBass() {
+        func mix(bassGain: Double) -> SpectrumSnapshot {
+            let sp = SpectrumAnalyzer(sampleRate: fs)
+            var rng = SystemRandomNumberGenerator()
+            var snap: SpectrumSnapshot!
+            for frame in 0..<40 {
+                let x: [Float] = (0..<8192).map { i in
+                    let t = Double(i + frame * 8192) / 48_000
+                    var v = bassGain * 0.2 * sin(2 * .pi * 82 * t)               // baixo
+                    for h in 1...12 { v += 0.05 / Double(h) * sin(2 * .pi * 200 * Double(h) * t) } // voz
+                    v += Double.random(in: -0.01...0.01, using: &rng)            // pratos/ar
+                    return Float(v)
+                }
+                snap = sp.analyze(left: x, right: x, hopSeconds: 0.17)
+            }
+            return snap
+        }
+        let goodSpec = mix(bassGain: 1)
+        let meter = run(sine(1000, amp: 0.1, seconds: 1), nil).snapshot()
+        let ref = MixReference(name: "boa", kind: .music, meter: meter, spectrum: goodSpec)
+        let deltas = ref.compare(mix(bassGain: 2))
+        let grave = deltas.first { $0.region == "Grave" }!.deltaDB
+        let medio = deltas.first { $0.region == "Médio" }!.deltaDB
+        XCTAssertEqual(grave, 6, accuracy: 1)
+        XCTAssertEqual(medio, 0, accuracy: 1)
     }
 
     func testBandwidthDetectsLowpass() {
@@ -186,6 +224,11 @@ final class AudioQCCoreTests: XCTestCase {
         let a = run(s, s)
         let f = Diagnostics.evaluate(meter: a.snapshot(), spectrum: nil, target: .youtube, kind: .music)
         XCTAssertTrue(f.contains { $0.category == "Loudness" && $0.title.contains("abaixo") })
+        let live = Diagnostics.evaluate(meter: a.snapshot(), spectrum: nil, target: .youtube, kind: .music, live: true)
+        let sum = Diagnostics.operatorSummary(live)
+        XCTAssertEqual(sum.status, .warning)
+        XCTAssertTrue(sum.steps.first?.problem.contains("BAIXO") ?? false)
+        XCTAssertTrue(sum.steps.first?.text.contains("MASTER") ?? false)
         let rep = AnalysisReport(reason: "teste", source: "unit", kind: .music, target: .youtube,
                                  meter: a.snapshot(), spectrum: nil, history: a.history, alerts: [], findings: f)
         let json = rep.json()

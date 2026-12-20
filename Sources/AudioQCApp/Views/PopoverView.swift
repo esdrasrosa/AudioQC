@@ -123,6 +123,18 @@ struct AIPanel: View {
                 }
                 .disabled(model.aiBusy || model.meter == nil)
             }
+            HStack(spacing: 8) {
+                Button {
+                    model.copyForClaude()
+                } label: { Label("Copiar para o Claude", systemImage: "doc.on.doc") }
+                .disabled(model.meter == nil)
+                .help("Copia instruções + medições. Cole numa conversa no claude.ai — não precisa de chave de API.")
+                Button { model.openClaudeWebsite() } label: { Label("Abrir claude.ai", systemImage: "safari") }
+                if let t = model.lastCopied, Date().timeIntervalSince(t) < 8 {
+                    Text("Copiado! Cole (⌘V) no claude.ai").font(.caption).foregroundStyle(.green)
+                }
+            }
+            .buttonStyle(.bordered).controlSize(.small)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ForEach(model.aiLog) { e in
@@ -143,10 +155,23 @@ struct AIPanel: View {
     }
 }
 
+/// Linha única de medidores para a aba Operador (sem números técnicos demais).
+struct CompactMeters: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        let m = model.meter
+        let t = model.target
+        VStack(spacing: 4) {
+            LoudnessBar(label: "S", value: m?.shortTermLUFS ?? -.infinity, target: t.integratedLUFS, tolerance: t.toleranceLU + 1)
+            HistoryGraph(history: model.history, target: t.integratedLUFS).frame(height: 44)
+        }
+    }
+}
+
 struct PopoverView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.openWindow) private var openWindow
-    @State private var tab = 0
+    @State private var tab = -1
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -164,14 +189,21 @@ struct PopoverView: View {
             .buttonStyle(.borderless)
             Text(model.statusText).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
 
-            MetersSection()
-            HistoryGraph(history: model.history, target: model.target.integratedLUFS).frame(height: 70)
+            if currentTab != 3 {
+                MetersSection()
+                HistoryGraph(history: model.history, target: model.target.integratedLUFS).frame(height: 70)
+            } else {
+                CompactMeters()
+            }
 
             Picker("", selection: $tab) {
-                Text("RTA").tag(0); Text("Diagnóstico").tag(1); Text("Claude").tag(2)
+                Text("Operador").tag(3); Text("RTA").tag(0); Text("Técnico").tag(1); Text("Claude").tag(2)
             }.pickerStyle(.segmented).labelsHidden()
+            .onAppear { if tab == -1 { tab = model.settings.audience == .operador ? 3 : 0 } }
 
-            switch tab {
+            switch currentTab {
+            case 3:
+                OperatorView()
             case 0:
                 RTAView(spectrum: model.spectrum).frame(height: 120)
                 if let s = model.spectrum {
@@ -210,6 +242,8 @@ struct PopoverView: View {
         }
         .padding(12)
     }
+
+    private var currentTab: Int { tab == -1 ? (model.settings.audience == .operador ? 3 : 0) : tab }
 }
 
 struct MainWindowView: View {
@@ -243,8 +277,11 @@ struct MainWindowView: View {
             }
             .frame(minWidth: 460)
             VStack(alignment: .leading, spacing: 12) {
-                Text("Diagnóstico local").font(.headline)
-                ScrollView { FindingsList(findings: model.findings, limit: 30) }.frame(maxHeight: 260)
+                Text("Operador").font(.headline)
+                OperatorView(maxStepsHeight: 240)
+                Divider()
+                Text("Diagnóstico técnico").font(.headline)
+                ScrollView { FindingsList(findings: model.findings, limit: 30) }.frame(maxHeight: 180)
                 Divider()
                 Text("Claude").font(.headline)
                 AIPanel(maxHeight: .infinity)

@@ -47,8 +47,8 @@ public final class ClaudeClient: @unchecked Sendable {
 
     public func analyze(_ report: AnalysisReport) async throws -> String {
         switch config.backend {
-        case .api: return try await callAPI(system: PromptBuilder.system, user: PromptBuilder.user(report))
-        case .cli: return try await callCLI(prompt: PromptBuilder.system + "\n\n" + PromptBuilder.user(report))
+        case .api: return try await callAPI(system: PromptBuilder.system(for: report.audience), user: PromptBuilder.user(report))
+        case .cli: return try await callCLI(prompt: PromptBuilder.clipboard(report))
         }
     }
 

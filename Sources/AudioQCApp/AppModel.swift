@@ -14,7 +14,7 @@ enum SourceSelection: Hashable, Codable {
 
 struct AppSettings: Codable {
     var source: SourceSelection = .system
-    var targetName: String = LoudnessTarget.youtube.name
+    var targetName: String = LoudnessTarget.livestream.name
     var kind: ContentKind = .mixed
     var autoAI = true
     var autoAICooldown: Double = 120
@@ -22,6 +22,29 @@ struct AppSettings: Codable {
     var forceMono = false
     var claude = ClaudeConfig()
     var thresholds = AlertThresholds()
+    /// Para quem são as dicas (app e Claude).
+    var audience: Audience = .operador
+    /// Equipamento e instrumentos/canais da live — o Claude usa para nomear canais.
+    var setup: String = ""
+
+    init() {}
+
+    // Decodifica campo a campo: preferências de versões antigas continuam valendo.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppSettings()
+        source = (try? c.decodeIfPresent(SourceSelection.self, forKey: .source)) ?? d.source
+        targetName = (try? c.decodeIfPresent(String.self, forKey: .targetName)) ?? d.targetName
+        kind = (try? c.decodeIfPresent(ContentKind.self, forKey: .kind)) ?? d.kind
+        autoAI = (try? c.decodeIfPresent(Bool.self, forKey: .autoAI)) ?? d.autoAI
+        autoAICooldown = (try? c.decodeIfPresent(Double.self, forKey: .autoAICooldown)) ?? d.autoAICooldown
+        calibrationDB = (try? c.decodeIfPresent(Double.self, forKey: .calibrationDB)) ?? d.calibrationDB
+        forceMono = (try? c.decodeIfPresent(Bool.self, forKey: .forceMono)) ?? d.forceMono
+        claude = (try? c.decodeIfPresent(ClaudeConfig.self, forKey: .claude)) ?? d.claude
+        thresholds = (try? c.decodeIfPresent(AlertThresholds.self, forKey: .thresholds)) ?? d.thresholds
+        audience = (try? c.decodeIfPresent(Audience.self, forKey: .audience)) ?? d.audience
+        setup = (try? c.decodeIfPresent(String.self, forKey: .setup)) ?? d.setup
+    }
 }
 
 struct AIEntry: Identifiable {
@@ -48,6 +71,9 @@ final class AppModel: ObservableObject {
     @Published var apps: [AppAudioSource] = []
     @Published var inputs: [InputDevice] = []
     @Published var userNote = ""
+    @Published var operatorSummary: OperatorSummary?
+    @Published var reference: MixReference?
+    @Published var lastCopied: Date?
     @Published var settings: AppSettings { didSet { persist(); applyLiveSettings() } }
 
     var target: LoudnessTarget { LoudnessTarget.all.first { $0.name == settings.targetName } ?? .youtube }
@@ -73,6 +99,35 @@ final class AppModel: ObservableObject {
             KeychainStore.load() ?? ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"]
         })
         refreshSources()
+        reference = try? MixReference.load(from: Self.referenceURL)
+    }
+
+    static var supportDir: URL {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("AudioQC")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+    static var referenceURL: URL { supportDir.appendingPathComponent("referencia.json") }
+
+    /// Salva o som atual (precisa de ~30 s de áudio) como "live de referência".
+    func saveReference(name: String) -> String {
+        guard let m = meter, let s = spectrum, s.ltasSeconds >= 20 else {
+            return "Deixe tocar pelo menos 30 segundos de um trecho que está soando bem e tente de novo."
+        }
+        let ref = MixReference(name: name.isEmpty ? "Referência" : name, kind: settings.kind, meter: m, spectrum: s)
+        do {
+            try ref.save(to: Self.referenceURL)
+            reference = ref
+            return "Referência '\(ref.name)' salva (\(Int(s.ltasSeconds)) s de som)."
+        } catch {
+            return "Erro ao salvar: \(error)"
+        }
+    }
+
+    func clearReference() {
+        try? FileManager.default.removeItem(at: Self.referenceURL)
+        reference = nil
     }
 
     private func persist() {
@@ -154,6 +209,7 @@ final class AppModel: ObservableObject {
         spectrumAnalyzer?.resetLTAS()
         alerts.removeAll()
         findings.removeAll()
+        operatorSummary = nil
     }
 
     // MARK: - Laço de UI (30 Hz)
@@ -173,7 +229,9 @@ final class AppModel: ObservableObject {
             lastSpectrum = now
         }
         if now.timeIntervalSince(lastFindings) >= 1 {
-            findings = Diagnostics.evaluate(meter: snap, spectrum: spectrum, target: target, kind: settings.kind)
+            findings = Diagnostics.evaluate(meter: snap, spectrum: spectrum, target: target, kind: settings.kind,
+                                            live: true, reference: reference)
+            operatorSummary = Diagnostics.operatorSummary(findings)
             lastFindings = now
         }
         if !newAlerts.isEmpty {
@@ -189,12 +247,30 @@ final class AppModel: ObservableObject {
 
     // MARK: - IA
 
+    func makeReport(reason: String) -> AnalysisReport? {
+        guard let snap = meter else { return nil }
+        return AnalysisReport(reason: reason, source: sourceLabel, kind: settings.kind, target: target,
+                              meter: snap, spectrum: spectrum, history: history,
+                              alerts: alerts, findings: findings,
+                              userNote: userNote.isEmpty ? nil : userNote,
+                              audience: settings.audience, setup: settings.setup, reference: reference)
+    }
+
+    /// Copia o pedido completo (instruções + métricas) para colar numa conversa no claude.ai.
+    /// Funciona sem chave de API.
+    func copyForClaude() {
+        guard let report = makeReport(reason: "Copiado para colar no claude.ai") else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(PromptBuilder.clipboard(report), forType: .string)
+        lastCopied = Date()
+    }
+
+    func openClaudeWebsite() {
+        if let url = URL(string: "https://claude.ai/new") { NSWorkspace.shared.open(url) }
+    }
+
     func analyzeNow(reason: String = "Solicitado pelo usuário (botão Analisar agora)") {
-        guard let snap = meter else { return }
-        let report = AnalysisReport(reason: reason, source: sourceLabel, kind: settings.kind, target: target,
-                                    meter: snap, spectrum: spectrum, history: history,
-                                    alerts: alerts, findings: findings,
-                                    userNote: userNote.isEmpty ? nil : userNote)
+        guard let report = makeReport(reason: reason) else { return }
         var entry = AIEntry(reason: reason, text: "Analisando…")
         entry.pending = true
         aiLog.insert(entry, at: 0)
@@ -218,9 +294,7 @@ final class AppModel: ObservableObject {
     }
 
     func copyReportJSON() {
-        guard let snap = meter else { return }
-        let report = AnalysisReport(reason: "Exportado", source: sourceLabel, kind: settings.kind, target: target,
-                                    meter: snap, spectrum: spectrum, history: history, alerts: alerts, findings: findings)
+        guard let report = makeReport(reason: "Exportado") else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(report.json(), forType: .string)
     }

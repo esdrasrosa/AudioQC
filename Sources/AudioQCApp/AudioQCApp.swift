@@ -32,8 +32,8 @@ struct MenuBarLabel: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         if model.isRunning, let m = model.meter, m.shortTermLUFS.isFinite {
-            let warn = m.truePeakRecentDBTP > model.target.truePeakMaxDBTP || m.isSilent
-            Text(String(format: "%@%.1f LU", warn ? "⚠︎ " : "", m.shortTermLUFS))
+            let dot = statusDot(model.operatorSummary?.status ?? .ok)
+            Text(String(format: "%@ %.1f", dot, m.shortTermLUFS))
                 .monospacedDigit()
         } else {
             Image(systemName: model.isRunning ? "waveform" : "waveform.badge.magnifyingglass")
