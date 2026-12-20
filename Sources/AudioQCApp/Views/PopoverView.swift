@@ -1,0 +1,257 @@
+#if os(macOS)
+import SwiftUI
+import AudioQCCore
+
+struct SourcePicker: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        Menu {
+            Button("Áudio do sistema (tudo)") { select(.system) }
+            Section("Apps tocando áudio") {
+                ForEach(model.apps) { app in
+                    Button((app.isPlaying ? "▶︎ " : "") + app.name) { select(.app(app.groupKey)) }
+                }
+            }
+            Section("Placas / entradas") {
+                ForEach(model.inputs) { dev in
+                    if dev.inputChannels >= 2 {
+                        ForEach(Array(stride(from: 0, to: dev.inputChannels - 1, by: 2)), id: \.self) { ch in
+                            Button("\(dev.name) — canais \(ch + 1)-\(ch + 2)") {
+                                select(.input(uid: dev.uid, firstChannel: ch, stereo: true))
+                            }
+                        }
+                    }
+                    ForEach(0..<min(dev.inputChannels, 8), id: \.self) { ch in
+                        Button("\(dev.name) — canal \(ch + 1) (mono)") {
+                            select(.input(uid: dev.uid, firstChannel: ch, stereo: false))
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Atualizar lista") { model.refreshSources() }
+        } label: {
+            Label(model.sourceLabel, systemImage: "music.note.list")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+    }
+
+    private func select(_ s: SourceSelection) {
+        model.settings.source = s
+        if model.isRunning { model.start() }
+    }
+}
+
+struct MetersSection: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        let m = model.meter
+        let t = model.target
+        VStack(spacing: 6) {
+            LoudnessBar(label: "M", value: m?.momentaryLUFS ?? -.infinity, target: t.integratedLUFS, tolerance: t.toleranceLU + 2)
+            LoudnessBar(label: "S", value: m?.shortTermLUFS ?? -.infinity, target: t.integratedLUFS, tolerance: t.toleranceLU + 1)
+            LoudnessBar(label: "I", value: m?.integratedLUFS ?? -.infinity, target: t.integratedLUFS, tolerance: t.toleranceLU)
+            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                GridRow {
+                    Tile(title: "Integrated", value: fmt(m?.integratedLUFS), unit: "LUFS",
+                         color: targetColor(m?.integratedLUFS ?? -.infinity, target: t.integratedLUFS, tol: t.toleranceLU),
+                         help: "Alvo \(t.name)")
+                    Tile(title: "True Peak máx", value: fmt(m?.maxTruePeakDBTP, 2), unit: "dBTP",
+                         color: (m?.maxTruePeakDBTP ?? -100) > t.truePeakMaxDBTP ? .red : .primary,
+                         help: "L/R: " + (m?.truePeakDBTP.map { fmt($0, 2) }.joined(separator: " / ") ?? "—"))
+                    Tile(title: "LRA", value: fmt(m?.loudnessRangeLU), unit: "LU", help: "Loudness Range (EBU 3342)")
+                }
+                GridRow {
+                    Tile(title: "PLR", value: fmt(m?.plrDB), unit: "dB", help: "Peak-to-Loudness Ratio: TPmáx − Integrated")
+                    Tile(title: "Piso de ruído", value: fmt(m?.noiseFloorDBFS, 0), unit: "dBFS", help: "Percentil 5 do RMS de 50 ms (30 s)")
+                    Tile(title: "Clipping", value: "\(m?.clipEvents ?? 0)", unit: "ev.",
+                         color: (m?.clipEvents ?? 0) > 0 ? .red : .primary)
+                }
+                if m?.channelCount == 2 {
+                    GridRow {
+                        Tile(title: "Balanço L/R", value: fmt(m?.balanceDB), unit: "dB")
+                        Tile(title: "Largura S/M", value: fmt(m?.sideToMidDB), unit: "dB")
+                        Tile(title: "Soma mono", value: fmt(m?.monoCompatibilityDB), unit: "dB",
+                             color: (m?.monoCompatibilityDB ?? 0) < -4.5 ? .orange : .primary)
+                    }
+                }
+            }
+            if m?.channelCount == 2 { CorrelationMeter(value: m?.correlation ?? 1) }
+        }
+    }
+}
+
+struct FindingsList: View {
+    let findings: [Finding]
+    var limit = 6
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(findings.prefix(limit)) { f in
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: icon(f.severity)).foregroundStyle(color(f.severity))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(f.title).font(.caption.weight(.semibold))
+                        Text(f.suggestion).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .help(f.detail)
+            }
+            if findings.isEmpty { Text("Aguardando sinal…").font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+    func icon(_ s: Severity) -> String {
+        switch s { case .ok: "checkmark.circle.fill"; case .info: "info.circle"; case .warning: "exclamationmark.triangle.fill"; case .critical: "xmark.octagon.fill" }
+    }
+    func color(_ s: Severity) -> Color {
+        switch s { case .ok: .green; case .info: .blue; case .warning: .orange; case .critical: .red }
+    }
+}
+
+struct AIPanel: View {
+    @EnvironmentObject var model: AppModel
+    var maxHeight: CGFloat = 220
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                TextField("Observação (ex.: 'voz no OBS, mic dinâmico')", text: $model.userNote)
+                    .textFieldStyle(.roundedBorder).font(.caption)
+                Button {
+                    model.analyzeNow()
+                } label: {
+                    if model.aiBusy { ProgressView().controlSize(.small) } else { Label("Analisar agora", systemImage: "sparkles") }
+                }
+                .disabled(model.aiBusy || model.meter == nil)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(model.aiLog) { e in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(e.date.formatted(date: .omitted, time: .standard)) · \(e.reason)")
+                                .font(.caption2).foregroundStyle(.secondary)
+                            if let md = try? AttributedString(markdown: e.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
+                                Text(md).font(.caption).foregroundStyle(e.isError ? .red : .primary).textSelection(.enabled)
+                            } else {
+                                Text(e.text).font(.caption).textSelection(.enabled)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: maxHeight)
+        }
+    }
+}
+
+struct PopoverView: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+    @State private var tab = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SourcePicker()
+                Spacer()
+                Button { model.resetMeasurement() } label: { Image(systemName: "arrow.counterclockwise") }
+                    .help("Zerar medição (Integrated, LRA, picos)")
+                Button { model.toggle() } label: {
+                    Image(systemName: model.isRunning ? "stop.circle.fill" : "record.circle")
+                        .foregroundStyle(model.isRunning ? .red : .accentColor)
+                }
+                .help(model.isRunning ? "Parar" : "Iniciar captura")
+            }
+            .buttonStyle(.borderless)
+            Text(model.statusText).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+
+            MetersSection()
+            HistoryGraph(history: model.history, target: model.target.integratedLUFS).frame(height: 70)
+
+            Picker("", selection: $tab) {
+                Text("RTA").tag(0); Text("Diagnóstico").tag(1); Text("Claude").tag(2)
+            }.pickerStyle(.segmented).labelsHidden()
+
+            switch tab {
+            case 0:
+                RTAView(spectrum: model.spectrum).frame(height: 120)
+                if let s = model.spectrum {
+                    HStack {
+                        Text("Banda efetiva \(fmt(s.effectiveBandwidthHz / 1000)) kHz")
+                        if let h = s.hum { Text("· Zumbido \(Int(h.fundamentalHz)) Hz").foregroundStyle(.orange) }
+                        Spacer()
+                        Text("LTAS \(Int(s.ltasSeconds)) s · L azul / R vermelho")
+                    }.font(.caption2).foregroundStyle(.secondary)
+                }
+            case 1:
+                ScrollView { FindingsList(findings: model.findings, limit: 12) }.frame(maxHeight: 220)
+            default:
+                AIPanel()
+            }
+
+            Divider()
+            HStack {
+                Picker("Alvo", selection: $model.settings.targetName) {
+                    ForEach(LoudnessTarget.all) { Text($0.name).tag($0.name) }
+                }.labelsHidden().frame(maxWidth: 190)
+                Picker("Tipo", selection: $model.settings.kind) {
+                    ForEach(ContentKind.allCases) { Text($0.rawValue).tag($0) }
+                }.labelsHidden().frame(maxWidth: 130)
+                Spacer()
+                Menu {
+                    Button("Abrir janela grande") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+                    Button("Salvar últimos 30 s (WAV)") { model.exportRecentAudio() }
+                    Button("Copiar relatório JSON") { model.copyReportJSON() }
+                    SettingsLink { Text("Preferências…") }
+                    Divider()
+                    Button("Sair") { NSApp.terminate(nil) }
+                } label: { Image(systemName: "ellipsis.circle") }
+                    .menuStyle(.borderlessButton).fixedSize()
+            }
+        }
+        .padding(12)
+    }
+}
+
+struct MainWindowView: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        HSplitView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        SourcePicker()
+                        Spacer()
+                        Button(model.isRunning ? "Parar" : "Iniciar") { model.toggle() }
+                        Button("Zerar") { model.resetMeasurement() }
+                    }
+                    Text(model.statusText).font(.caption).foregroundStyle(.secondary)
+                    MetersSection()
+                    Text("Loudness — últimos 60 s").font(.headline)
+                    HistoryGraph(history: model.history, target: model.target.integratedLUFS, seconds: 60).frame(height: 140)
+                    Text("RTA 1/3 oitava").font(.headline)
+                    RTAView(spectrum: model.spectrum).frame(height: 200)
+                    if let tb = model.spectrum?.tonalBalance {
+                        Text("Balanço tonal (LTAS)").font(.headline)
+                        TonalBalanceView(balance: tb)
+                    }
+                    Text("Alertas").font(.headline)
+                    ForEach(model.alerts.suffix(15).reversed()) { a in
+                        Text(String(format: "%6.1f s  ", a.time) + "\(a.kind.rawValue): \(a.message)")
+                            .font(.caption.monospaced())
+                    }
+                }.padding()
+            }
+            .frame(minWidth: 460)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Diagnóstico local").font(.headline)
+                ScrollView { FindingsList(findings: model.findings, limit: 30) }.frame(maxHeight: 260)
+                Divider()
+                Text("Claude").font(.headline)
+                AIPanel(maxHeight: .infinity)
+            }
+            .padding()
+            .frame(minWidth: 380)
+        }
+    }
+}
+#endif

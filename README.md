@@ -1,1 +1,124 @@
 # AudioQC
+
+Medidor de qualidade de transmissão para macOS (barra de menus) + CLI.
+Captura o áudio **do sistema, de um app (ex.: navegador com YouTube) ou de uma placa**, mede tudo localmente em tempo real e chama o **Claude** só para o diagnóstico em linguagem natural.
+
+```
+┌─────────────── Captura (sem driver virtual) ───────────────┐
+│ Core Audio Taps (macOS 14.2+)       AVAudioEngine           │
+│  • sistema inteiro                   • placa/interface      │
+│  • app específico (Chrome, Safari…)  • par de canais 1-2…   │
+└──────────────┬──────────────────────────────┬───────────────┘
+               ▼  PCM float, thread de áudio  ▼
+┌──────────── AudioQCCore (Swift puro, testado) ─────────────┐
+│ LoudnessMeter   BS.1770-4: M 400 ms, S 3 s, I (gates), LRA  │
+│ TruePeakMeter   4× oversampling polifásico → dBTP           │
+│ LevelAnalyzer   ruído (P5), SNR, crest, DC, clipping,       │
+│                 correlação, balanço L/R, largura, soma mono │
+│ SpectrumAnalyzer FFT 8192 → RTA 1/3 oit (L/R/Mid), LTAS,    │
+│                 espectro das pausas, inclinação, zumbido    │
+│                 50/60 Hz, ressonâncias, corte de codec      │
+│ AudioAnalyzer   histórico 60 s, buffer de 30 s, gatilhos    │
+│ Diagnostics     regras → achados + sugestões concretas      │
+└──────────────┬──────────────────────────────────────────────┘
+               ▼ sob demanda / gatilho
+┌──────────── AudioQCAI ──────────────────────────────────────┐
+│ AnalysisReport  JSON compacto (métricas, bandas, 30 s, …)   │
+│ ClaudeClient    Messages API (HTTP) ou `claude -p` (CLI)    │
+└─────────────────────────────────────────────────────────────┘
+```
+
+## O que é medido
+
+| Área | Métricas |
+|---|---|
+| Loudness | Momentary, Short-term, Integrated (gate −70 / −10 LU), LRA (EBU 3342), máx. M/S, comparação com alvo (YouTube −14, Spotify, Apple −16, Podcast, Live, EBU R128 −23, ATSC −24) |
+| Picos | True Peak por canal (dBTP), sample peak, inter-sample peaks, eventos de clipping |
+| Dinâmica | PLR, PSR, crest factor, LRA |
+| Ruído | Piso de ruído (P5 do RMS de 50 ms), faixa sinal/ruído, espectro das pausas (chiado vs. ronco), zumbido 50/60 Hz + harmônicos, DC offset |
+| Estéreo / LR | Correlação (instantânea e média, % negativa), balanço L/R, Side/Mid, perda na soma mono, diferença L−R por banda |
+| Espectro | RTA 1/3 oitava L/R/Mid instantâneo + LTAS, balanço tonal (7 regiões), inclinação dB/oit, ressonâncias, banda efetiva/corte abrupto de codec |
+
+Gatilhos automáticos (configuráveis): mudo > 3 s, True Peak > −1 dBTP, Short-term < −24 LUFS sustentado, correlação < 0, clipping. Eles disparam a análise do Claude (com intervalo mínimo, padrão 120 s).
+
+**Sobre "mandar áudio para o Claude":** a API de Mensagens não aceita áudio. O app envia uma impressão digital rica (métricas + 31 bandas L/R/Mid/ruído + 30 s de histórico + alertas + achados locais). O recorte de 30 s fica num buffer na RAM e pode ser salvo como WAV (menu ⋯ → *Salvar últimos 30 s*) para você ouvir/abrir num editor.
+
+## Validação
+
+`swift test` roda 16 testes, incluindo:
+- coeficientes K-weighting a 48 kHz idênticos à BS.1770-4;
+- EBU Tech 3341 (seno 1 kHz −23 dBFS → −23.0 LUFS; −33; gating);
+- EBU Tech 3342 (alternância −20/−30 → LRA 10 LU);
+- true peak inter-sample (seno fs/4 a 45°: sample −3 dB, TP ≈ 0 dBTP);
+- correlação/fase invertida, balanço, silêncio, clipping, piso de ruído, zumbido, corte de banda, WAV.
+
+Num sinal sintético com voz + ruído −55 dBFS + zumbido 60 Hz + corte em 11 kHz + R 2.5 dB mais baixo, o CLI detectou todos os defeitos; em ruído rosa limpo, nenhum falso alarme de zumbido/corte.
+
+## Compilar e rodar
+
+Requisitos: macOS 14.2+ (Core Audio Taps), Xcode 15.2+ ou CLT com Swift 5.9+.
+
+```bash
+swift test
+```
+
+```bash
+./scripts/build-app.sh
+```
+
+```bash
+open build/AudioQC.app
+```
+
+Na primeira captura o macOS pede **Gravação de áudio do sistema** (Ajustes → Privacidade e Segurança → *Gravação de Tela e Áudio do Sistema*); para placas, pede **Microfone**. Se negado, o tap entrega silêncio — reative lá e reinicie a captura.
+
+Para abrir no Xcode: `open Package.swift` (esquema `AudioQCApp`). Rodar direto pelo Xcode/`swift run` funciona para a UI, mas a permissão de áudio do sistema precisa do `.app` com `Info.plist` — use o script.
+
+### Claude
+
+- **API**: Preferências → IA → cole a chave (fica no Keychain) ou exporte `ANTHROPIC_API_KEY`. Modelo padrão `claude-opus-5-5`, esforço `medium` (ajustável). As chamadas usam `fallbacks: "default"` (reencaminha para outro modelo se um classificador recusar).
+- **CLI local**: Preferências → IA → *CLI local* usa `claude -p` (sua sessão do Claude Code, sem chave).
+
+## Testar a teoria com áudio do YouTube (CLI, qualquer SO)
+
+O mesmo motor roda offline sobre WAV:
+
+```bash
+yt-dlp -x --audio-format wav -o 'yt.%(ext)s' 'https://www.youtube.com/watch?v=...'
+```
+
+```bash
+swift run -c release audioqc yt.wav --target youtube --kind music
+```
+
+Opções: `--kind music|speech|mixed`, `--target youtube|spotify|apple|podcast|live|ebu|atsc`, `--json` (relatório), `--prompt` (vê exatamente o que vai para o Claude), `--ai` (chama a API; requer `ANTHROPIC_API_KEY`).
+
+Dica: o YouTube já entrega áudio normalizado/encodado (Opus ~128–160 kbps, corte ~16–20 kHz). Para avaliar *a sua transmissão*, compare o WAV do que sai da sua placa/OBS com o que volta do YouTube — diferenças em Integrated, True Peak (o encode costuma subir picos), banda efetiva e LRA mostram o que a plataforma fez.
+
+## Estrutura
+
+```
+Sources/AudioQCCore/      DSP e regras (Swift puro, macOS + Linux)
+Sources/AudioQCAI/        Relatório + cliente Claude (API/CLI)
+Sources/audioqc/          CLI de análise de arquivos
+Sources/AudioQCApp/       App SwiftUI (MenuBarExtra + janela + Preferências)
+  Capture/ProcessTapCapture.swift   Core Audio Taps (sistema / por app)
+  Capture/InputDeviceCapture.swift  placa via AVAudioEngine
+Resources/                Info.plist, entitlements
+scripts/build-app.sh      monta e assina build/AudioQC.app
+```
+
+## Limitações conhecidas
+
+- O app macOS foi escrito mas **não compilado/executado em um Mac** neste ambiente (só o núcleo, a camada de IA e o CLI foram compilados e testados, no Linux). Espere pequenos ajustes de API na primeira build no Xcode.
+- Captura por app usa `CATapDescription(stereoMixdownOfProcesses:)`; captura do sistema usa tap ligado ao dispositivo de saída sem mixdown (abordagem do LUFSBar, que reporta energia correta). Se o nível por app divergir do sistema, use *Calibração de entrada* nas Preferências.
+- Entrada mono é medida como 1 canal (BS.1770); marque *Forçar mono* para somar L+R de fontes estéreo.
+- True Peak usa sinc janelado (Hann) de 12 taps/fase, não o filtro exato do Anexo 2 da BS.1770; o teste em fs/4 passa com tolerância de 0.6 dB. Para certificação, compare com um medidor de referência.
+- Zumbido/ressonâncias são heurísticas (indicativas); a detecção de zumbido usa o espectro das pausas quando há pausas.
+
+## Referências
+
+- [tokyomeltdown/LUFSBar](https://github.com/tokyomeltdown/LUFSBar) (MIT) — padrão de tap ligado ao dispositivo + agregado privado.
+- Apple — *Capturing system audio with Core Audio taps*.
+- ITU-R BS.1770-4, EBU R128, EBU Tech 3341/3342; libebur128 (fórmulas do K-weighting para qualquer taxa).
+- Os demais repositórios citados no pedido (`prism`, `hear-yourself`, `KMeter-macOS`, `claude-code-meter`, `claude-meter`) não foram consultados nem usados neste código.

@@ -1,0 +1,66 @@
+#if os(macOS)
+import SwiftUI
+import AudioQCCore
+import AudioQCAI
+
+struct SettingsView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var apiKey = KeychainStore.load() ?? ""
+    @State private var saved = false
+
+    var body: some View {
+        TabView {
+            Form {
+                Section("Claude") {
+                    Picker("Backend", selection: $model.settings.claude.backend) {
+                        ForEach(ClaudeConfig.Backend.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    if model.settings.claude.backend == .api {
+                        SecureField("Chave da API (sk-ant-…)", text: $apiKey)
+                        HStack {
+                            Button("Salvar no Keychain") { saved = KeychainStore.save(apiKey) }
+                            if saved { Text("Salvo").foregroundStyle(.green).font(.caption) }
+                        }
+                        Text("Sem chave salva, usa ANTHROPIC_API_KEY do ambiente.").font(.caption).foregroundStyle(.secondary)
+                        TextField("Modelo", text: $model.settings.claude.model)
+                        Picker("Esforço", selection: $model.settings.claude.effort) {
+                            ForEach(["low", "medium", "high", "xhigh", "max"], id: \.self) { Text($0).tag($0) }
+                        }
+                    } else {
+                        TextField("Caminho do 'claude' (vazio = procurar)", text: $model.settings.claude.cliPath)
+                        Text("Usa sua sessão do Claude Code: `claude -p`.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Toggle("Análise automática nos gatilhos", isOn: $model.settings.autoAI)
+                    Stepper("Intervalo mínimo entre análises automáticas: \(Int(model.settings.autoAICooldown)) s",
+                            value: $model.settings.autoAICooldown, in: 30...1800, step: 30)
+                }
+            }
+            .tabItem { Label("IA", systemImage: "sparkles") }
+
+            Form {
+                Section("Gatilhos") {
+                    stepper("Silêncio por", $model.settings.thresholds.silenceSeconds, 1...30, 1, "s")
+                    stepper("Teto de True Peak", $model.settings.thresholds.truePeakDBTP, -6...0, 0.5, "dBTP")
+                    stepper("Short-term mínimo", $model.settings.thresholds.lowShortTermLUFS, -40 ... -10, 1, "LUFS")
+                    stepper("…sustentado por", $model.settings.thresholds.lowSustainSeconds, 1...30, 1, "s")
+                    stepper("Correlação mínima", $model.settings.thresholds.negativeCorrelation, -1...0.5, 0.1, "")
+                }
+                Section("Medição") {
+                    stepper("Calibração de entrada", $model.settings.calibrationDB, -12...12, 0.1, "dB")
+                    Toggle("Forçar mono (soma L+R)", isOn: $model.settings.forceMono)
+                    Text("Calibre comparando um tom de referência com um medidor confiável (ex.: Youlean, Insight).")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .tabItem { Label("Medição", systemImage: "gauge") }
+        }
+        .padding()
+        .frame(width: 520, height: 380)
+    }
+
+    private func stepper(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ step: Double, _ unit: String) -> some View {
+        Stepper("\(title): \(String(format: step < 1 ? "%.1f" : "%.0f", value.wrappedValue)) \(unit)",
+                value: value, in: range, step: step)
+    }
+}
+#endif

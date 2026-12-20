@@ -1,0 +1,245 @@
+#if os(macOS)
+import Foundation
+import SwiftUI
+import AppKit
+import CoreAudio
+import AudioQCCore
+import AudioQCAI
+
+enum SourceSelection: Hashable, Codable {
+    case system
+    case app(String)                       // groupKey (bundle ID)
+    case input(uid: String, firstChannel: Int, stereo: Bool)
+}
+
+struct AppSettings: Codable {
+    var source: SourceSelection = .system
+    var targetName: String = LoudnessTarget.youtube.name
+    var kind: ContentKind = .mixed
+    var autoAI = true
+    var autoAICooldown: Double = 120
+    var calibrationDB: Double = 0
+    var forceMono = false
+    var claude = ClaudeConfig()
+    var thresholds = AlertThresholds()
+}
+
+struct AIEntry: Identifiable {
+    let id = UUID()
+    let date = Date()
+    let reason: String
+    var text: String
+    var isError = false
+    var pending = false
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    // Estado publicado para a UI
+    @Published var isRunning = false
+    @Published var statusText = "Parado"
+    @Published var meter: MeterSnapshot?
+    @Published var spectrum: SpectrumSnapshot?
+    @Published var history: [MetricSample] = []
+    @Published var findings: [Finding] = []
+    @Published var alerts: [AlertEvent] = []
+    @Published var aiLog: [AIEntry] = []
+    @Published var aiBusy = false
+    @Published var apps: [AppAudioSource] = []
+    @Published var inputs: [InputDevice] = []
+    @Published var userNote = ""
+    @Published var settings: AppSettings { didSet { persist(); applyLiveSettings() } }
+
+    var target: LoudnessTarget { LoudnessTarget.all.first { $0.name == settings.targetName } ?? .youtube }
+
+    let engine = CaptureEngine()
+    private lazy var tap = ProcessTapCapture(engine: engine)
+    private lazy var input = InputDeviceCapture(engine: engine)
+    private var spectrumAnalyzer: SpectrumAnalyzer?
+    private var timer: Timer?
+    private var lastSpectrum = Date.distantPast
+    private var lastFindings = Date.distantPast
+    private var lastAutoAI = Date.distantPast
+    private let claude: ClaudeClient
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: "settings"),
+           let s = try? JSONDecoder().decode(AppSettings.self, from: data) {
+            settings = s
+        } else {
+            settings = AppSettings()
+        }
+        claude = ClaudeClient(apiKeyProvider: {
+            KeychainStore.load() ?? ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"]
+        })
+        refreshSources()
+    }
+
+    private func persist() {
+        if let data = try? JSONEncoder().encode(settings) { UserDefaults.standard.set(data, forKey: "settings") }
+    }
+
+    private func applyLiveSettings() {
+        engine.calibrationGain = Float(pow(10, settings.calibrationDB / 20))
+        engine.setThresholds(settings.thresholds)
+        claude.config = settings.claude
+    }
+
+    func refreshSources() {
+        apps = AudioDevices.audioApps()
+        inputs = AudioDevices.inputDevices()
+    }
+
+    var sourceLabel: String {
+        switch settings.source {
+        case .system: return "Áudio do sistema"
+        case .app(let key): return apps.first { $0.groupKey == key }?.name ?? key
+        case .input(let uid, let ch, let st):
+            let name = inputs.first { $0.uid == uid }?.name ?? "Entrada"
+            return st ? "\(name) (\(ch + 1)-\(ch + 2))" : "\(name) (\(ch + 1))"
+        }
+    }
+
+    // MARK: - Captura
+
+    func toggle() { isRunning ? stop() : start() }
+
+    func start() {
+        stop()
+        applyLiveSettings()
+        engine.forceMono = settings.forceMono
+        do {
+            let (rate, chs): (Double, Int)
+            switch settings.source {
+            case .system:
+                (rate, chs) = try tap.start(.systemWide, thresholds: settings.thresholds)
+            case .app(let key):
+                refreshSources()
+                guard let app = apps.first(where: { $0.groupKey == key }) else {
+                    throw CAError.message("App não encontrado/sem áudio: \(key)")
+                }
+                (rate, chs) = try tap.start(.processes(app.processObjectIDs), thresholds: settings.thresholds)
+            case .input(let uid, let ch, let stereo):
+                guard let dev = inputs.first(where: { $0.uid == uid }) else {
+                    throw CAError.message("Dispositivo de entrada não encontrado")
+                }
+                (rate, chs) = try input.start(device: dev.id, firstChannel: ch, stereo: stereo, thresholds: settings.thresholds)
+            }
+            spectrumAnalyzer = SpectrumAnalyzer(sampleRate: rate, fftSize: 8192)
+            isRunning = true
+            statusText = "\(sourceLabel) · \(Int(rate)) Hz · \(engine.channelCount == 2 ? "estéreo" : "mono")"
+            _ = chs
+            let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+            t.tolerance = 0.005
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+        } catch {
+            statusText = "Erro: \(error)"
+            isRunning = false
+        }
+    }
+
+    func stop() {
+        timer?.invalidate(); timer = nil
+        tap.stop(); input.stop()
+        engine.teardown()
+        isRunning = false
+        if !statusText.hasPrefix("Erro") { statusText = "Parado" }
+    }
+
+    func resetMeasurement() {
+        _ = engine.withAnalyzer { $0.reset() }
+        spectrumAnalyzer?.resetLTAS()
+        alerts.removeAll()
+        findings.removeAll()
+    }
+
+    // MARK: - Laço de UI (30 Hz)
+
+    private func tick() {
+        let now = Date()
+        let needSpectrum = now.timeIntervalSince(lastSpectrum) >= 0.1
+        let result = engine.withAnalyzer { a -> (MeterSnapshot, [AlertEvent], [MetricSample], ([Float], [Float])?) in
+            (a.snapshot(), a.drainAlerts(), a.history, needSpectrum ? a.spectrumInput() : nil)
+        }
+        guard let result else { return }
+        let (snap, newAlerts, hist, specInput) = result
+        meter = snap
+        history = hist
+        if let specInput, let sa = spectrumAnalyzer {
+            spectrum = sa.analyze(left: specInput.0, right: specInput.1, hopSeconds: now.timeIntervalSince(lastSpectrum) > 1 ? 0.1 : now.timeIntervalSince(lastSpectrum))
+            lastSpectrum = now
+        }
+        if now.timeIntervalSince(lastFindings) >= 1 {
+            findings = Diagnostics.evaluate(meter: snap, spectrum: spectrum, target: target, kind: settings.kind)
+            lastFindings = now
+        }
+        if !newAlerts.isEmpty {
+            alerts.append(contentsOf: newAlerts)
+            if alerts.count > 200 { alerts.removeFirst(alerts.count - 200) }
+            if settings.autoAI, let trigger = newAlerts.first(where: { $0.triggersAI }),
+               now.timeIntervalSince(lastAutoAI) >= settings.autoAICooldown, !aiBusy {
+                lastAutoAI = now
+                analyzeNow(reason: "Gatilho automático: \(trigger.kind.rawValue) — \(trigger.message)")
+            }
+        }
+    }
+
+    // MARK: - IA
+
+    func analyzeNow(reason: String = "Solicitado pelo usuário (botão Analisar agora)") {
+        guard let snap = meter else { return }
+        let report = AnalysisReport(reason: reason, source: sourceLabel, kind: settings.kind, target: target,
+                                    meter: snap, spectrum: spectrum, history: history,
+                                    alerts: alerts, findings: findings,
+                                    userNote: userNote.isEmpty ? nil : userNote)
+        var entry = AIEntry(reason: reason, text: "Analisando…")
+        entry.pending = true
+        aiLog.insert(entry, at: 0)
+        let id = entry.id
+        aiBusy = true
+        claude.config = settings.claude
+        let client = claude
+        Task {
+            var text: String, isError = false
+            do { text = try await client.analyze(report) }
+            catch { text = "\(error)"; isError = true }
+            await MainActor.run {
+                if let i = self.aiLog.firstIndex(where: { $0.id == id }) {
+                    self.aiLog[i].text = text
+                    self.aiLog[i].isError = isError
+                    self.aiLog[i].pending = false
+                }
+                self.aiBusy = false
+            }
+        }
+    }
+
+    func copyReportJSON() {
+        guard let snap = meter else { return }
+        let report = AnalysisReport(reason: "Exportado", source: sourceLabel, kind: settings.kind, target: target,
+                                    meter: snap, spectrum: spectrum, history: history, alerts: alerts, findings: findings)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(report.json(), forType: .string)
+    }
+
+    /// Salva os últimos 30 s (buffer circular na RAM) como WAV float 32.
+    func exportRecentAudio() {
+        guard let grabbed = engine.withAnalyzer({ a in (a.recentAudio(), a.sampleRate, a.channelCount) }) else { return }
+        let (audio, rate, chs) = grabbed
+        guard !audio.left.isEmpty else { return }
+        let dir = FileManager.default.urls(for: .musicDirectory, in: .userDomainMask)[0].appendingPathComponent("AudioQC")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
+        let url = dir.appendingPathComponent("AudioQC-\(f.string(from: Date())).wav")
+        do {
+            try WAV.writeFloat32(url: url, sampleRate: rate, channels: chs == 2 ? [audio.left, audio.right] : [audio.left])
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } catch {
+            statusText = "Erro ao salvar WAV: \(error)"
+        }
+    }
+}
+#endif
