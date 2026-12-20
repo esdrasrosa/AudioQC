@@ -26,6 +26,8 @@ struct AppSettings: Codable {
     var audience: Audience = .operador
     /// Equipamento e instrumentos/canais da live — o Claude usa para nomear canais.
     var setup: String = ""
+    /// Mesa de som (perfil de EQ/dinâmica usado nas dicas).
+    var mixerID: String = MixerProfile.generic.id
 
     init() {}
 
@@ -44,6 +46,7 @@ struct AppSettings: Codable {
         thresholds = (try? c.decodeIfPresent(AlertThresholds.self, forKey: .thresholds)) ?? d.thresholds
         audience = (try? c.decodeIfPresent(Audience.self, forKey: .audience)) ?? d.audience
         setup = (try? c.decodeIfPresent(String.self, forKey: .setup)) ?? d.setup
+        mixerID = (try? c.decodeIfPresent(String.self, forKey: .mixerID)) ?? d.mixerID
     }
 }
 
@@ -84,6 +87,7 @@ final class AppModel: ObservableObject {
     @Published var stemStatus: String?
     @Published var settings: AppSettings { didSet { persist(); applyLiveSettings() } }
 
+    var mixer: MixerProfile { MixerProfile.byID(settings.mixerID) }
     var target: LoudnessTarget { LoudnessTarget.all.first { $0.name == settings.targetName } ?? .youtube }
 
     let engine = CaptureEngine()
@@ -269,6 +273,7 @@ final class AppModel: ObservableObject {
                               userNote: userNote.isEmpty ? nil : userNote,
                               audience: settings.audience, setup: settings.setup, reference: reference)
             .withStems(stemReport)
+            .withMixer(settings.mixerID == MixerProfile.generic.id ? nil : mixer.name)
     }
 
     /// Copia o pedido completo (instruções + métricas) para colar numa conversa no claude.ai.

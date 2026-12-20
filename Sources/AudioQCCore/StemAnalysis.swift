@@ -139,7 +139,7 @@ public extension Diagnostics {
         var f: [Finding] = []
         func add(_ sev: Severity, _ title: String, _ detail: String, _ sug: String, _ op: Op) {
             f.append(Finding(severity: sev, category: "Instrumentos", title: title, detail: detail, suggestion: sug,
-                             operatorTitle: op.title, operatorAction: op.action, operatorCheck: op.check))
+                             operatorTitle: op.title, operatorAction: op.action, operatorCheck: op.check, eq: op.eq))
         }
         let refLevels = reference?.stemLevels
 
@@ -227,18 +227,21 @@ public extension Diagnostics {
                     "Efeito proximidade ou falta de HPF na voz.", "HPF 80–100 Hz e corte 2–3 dB em ~200 Hz na voz.",
                     Op(title: "A voz está 'abafada/embolada' (grave demais)",
                        action: "No canal da voz: ligue o LOW CUT/HPF e baixe um pouco o grave (LOW).",
-                       check: "A voz fica mais clara sem ficar fina."))
+                       check: "A voz fica mais clara sem ficar fina.",
+                       eq: EQHint(.peak, 200, gain: -3, q: 1, channel: "voz")))
             }
             if let pres = reg["Presença"], let mid = reg["Médio"], pres - mid > 0 {
                 add(.info, "Voz com agudos/sibilância fortes", "Presença acima dos médios na voz isolada.",
                     "De-esser ou −2 dB em 5–7 kHz na voz.",
                     Op(title: "A voz está estridente / chiando nos 'S'",
-                       action: "Baixe um pouco o agudo (HI) do canal da voz."))
+                       action: "Baixe um pouco o agudo (HI) do canal da voz.",
+                       eq: EQHint(.peak, 6500, gain: -3, q: 2, channel: "voz")))
             } else if tb.tiltDBPerOctave < -11 {
                 add(.info, String(format: "Voz escura (inclinação %.1f dB/oit)", tb.tiltDBPerOctave),
                     "Pouca presença na voz isolada.", "+2 dB em 3–5 kHz na voz.",
                     Op(title: "A voz está sem clareza",
-                       action: "Suba um pouco o médio-agudo/agudo (HI-MID/HI) da voz. Confira se o microfone aponta para a boca."))
+                       action: "Suba um pouco o médio-agudo/agudo (HI-MID/HI) da voz. Confira se o microfone aponta para a boca.",
+                       eq: EQHint(.peak, 3500, gain: 2, q: 1, channel: "voz")))
             }
         }
         return f.sorted { $0.severity > $1.severity }

@@ -17,7 +17,7 @@ func usage() -> Never {
          audioqc <arquivo.wav> [--target youtube|spotify|apple|podcast|live|ebu|atsc]
                  [--kind music|speech|mixed] [--operador] [--setup "voz, violão, baixo…"]
                  [--salvar-ref ref.json] [--ref ref.json]
-                 [--stems | --stems-dir pasta] [--json] [--prompt] [--ai] [--model ID]
+                 [--mesa x32|ui24r|analogica3] [--stems | --stems-dir pasta] [--json] [--prompt] [--ai] [--model ID]
 
       --operador     resumo em linguagem simples para quem opera a live (e Claude no mesmo tom)
       --salvar-ref   salva a "impressão digital" deste áudio como referência de som bom
@@ -25,6 +25,7 @@ func usage() -> Never {
       --prompt       imprime o texto pronto para colar numa conversa no claude.ai
       --stems        separa voz/bateria/baixo/outros com o Demucs e mede cada um
                      (trecho do meio do arquivo; --stems-seconds N, padrão 60; --python caminho)
+      --mesa ID      traduz as dicas de EQ para a sua mesa: x32 | ui24r | analogica3
       --stems-dir D  usa stems já separados (D/vocals.wav, drums.wav, bass.wav, other.wav)
 
     """.data(using: .utf8)!)
@@ -46,6 +47,7 @@ var setup: String?
 var saveRef: String?
 var refPath: String?
 var wantStems = false
+var mixer: MixerProfile?
 var stemsDir: String?
 var stemsSeconds = 60.0
 var pythonPath: String?
@@ -74,6 +76,10 @@ while i < args.count {
         i += 1
         guard i < args.count else { usage() }
         refPath = args[i]
+    case "--mesa", "--mixer":
+        i += 1
+        guard i < args.count, let p = MixerProfile.all.first(where: { $0.id == args[i].lowercased() }) else { usage() }
+        mixer = p
     case "--stems": wantStems = true
     case "--stems-dir":
         i += 1
@@ -152,6 +158,7 @@ var report = AnalysisReport(reason: "Análise de arquivo", source: (path as NSSt
                             history: analyzer.history, alerts: alerts, findings: findings,
                             audience: operatorMode ? .operador : .tecnico, setup: setup, reference: reference)
 report.stems = stemReport
+report.mixer = mixer?.name
 
 if wantJSON { print(report.json()); exit(0) }
 if wantPrompt { print(PromptBuilder.clipboard(report)); exit(0) }
@@ -175,6 +182,8 @@ if operatorMode {
     for (n, st) in sum.steps.enumerated() {
         print("\(n + 1). \(st.problem)")
         print("   → \(st.text)")
+        if let eq = st.eq { print("   🎛  \((mixer ?? .generic).instruction(eq))") }
+        if let dyn = st.dyn { print("   🎚  \((mixer ?? .generic).instruction(dyn))") }
         if let c = st.check { print("   ✓ Deu certo quando: \(c)") }
         print("")
     }

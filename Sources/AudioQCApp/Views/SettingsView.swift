@@ -11,6 +11,17 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Form {
+                Section("Minha mesa de som") {
+                    Picker("Mesa", selection: $model.settings.mixerID) {
+                        ForEach(MixerProfile.all) { Text($0.name).tag($0.id) }
+                    }
+                    Text("As dicas de EQ, compressor, limitador e gate passam a dizer em qual botão/tela da sua mesa mexer.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    if model.mixer.needsValidation {
+                        Text("Perfil em validação: se algum nome de botão ou caminho não bater com a sua mesa, use ⋯ → Relatar problema.")
+                            .font(.caption2).foregroundStyle(.orange)
+                    }
+                }
                 Section("Quem vai ler as dicas") {
                     Picker("Linguagem", selection: $model.settings.audience) {
                         ForEach(Audience.allCases) { Text($0.rawValue).tag($0) }

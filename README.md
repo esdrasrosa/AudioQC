@@ -69,6 +69,16 @@ Ao carregar um arquivo ou link, o app faz uma **leitura** da referência (volume
 
 Isso é o mais perto de "o baixo está alto" que dá para chegar sem separar instrumentos: a atribuição é por faixa de frequência (graves = baixo/bumbo, 2–4 kHz = clareza da voz/guitarra, 6 kHz+ = pratos e "S"). Para confirmar, ouça o canal sozinho (SOLO/PFL).
 
+### Minha mesa: X32, Ui24R ou analógica
+
+Em **Preferências → Geral → Minha mesa**, escolha a mesa. As dicas passam a dizer **em qual botão ou tela** mexer, com valores de partida:
+
+> 🎛 **X32:** Low Mid (2): Freq ~280 Hz, Gain −3 dB, Q ~1.4 (canal: violão). *Onde:* SEL no canal → aba eq.
+> 🎚 **Ui24R:** Compressor (voz): razão 3:1, limiar −18 dB, ataque 10 ms, release 100 ms, ganho +3 dB. *Onde:* EDIT → aba COMP.
+> 🎛 **Analógica:** gire o MID para a esquerda uns 3 dB (não há controle exato em 280 Hz; o MID é o mais próximo).
+
+O RTA mostra as zonas das bandas da mesa ao fundo e marca com ▲▼ onde subir ou cortar. Os perfis da X32 e da Ui24R foram montados a partir das telas reais e estão **em validação**: se algum nome não bater, use *⋯ → Relatar problema*. Na CLI: `--mesa x32|ui24r|analogica3`.
+
 ### Instrumentos: voz, bateria, baixo e outros (Demucs)
 
 A aba **Instrumentos** separa os últimos 30 s da live em **voz, bateria, baixo e outros** com o [Demucs](https://github.com/facebookresearch/demucs) (separação por IA, roda no próprio Mac, sem internet) e mede cada um sozinho. O app diz então, por exemplo:

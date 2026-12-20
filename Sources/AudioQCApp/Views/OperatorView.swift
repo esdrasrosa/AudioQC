@@ -94,9 +94,11 @@ struct OperatorView: View {
 }
 
 struct StepRow: View {
+    @EnvironmentObject var model: AppModel
     let number: Int
     let step: OperatorSummary.Step
     @State private var showWhy = false
+    @State private var showWhere = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -107,6 +109,25 @@ struct StepRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(step.problem).font(.callout.weight(.semibold))
                 Text(step.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                ForEach(mixerLines, id: \.what) { line in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label {
+                            Text(model.mixer.shortName + ": ").bold() + Text(line.what)
+                        } icon: { Image(systemName: line.icon) }
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(6)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.08)))
+                        if showWhere {
+                            Text("Onde: " + line.howTo).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                if !mixerLines.isEmpty {
+                    Button(showWhere ? "Ocultar caminho na mesa" : "Onde fica isso na \(model.mixer.shortName)?") { showWhere.toggle() }
+                        .buttonStyle(.link).font(.caption2)
+                }
                 if let c = step.check {
                     Label(c, systemImage: "checkmark.circle").font(.caption).foregroundStyle(.green)
                         .fixedSize(horizontal: false, vertical: true)
@@ -118,6 +139,22 @@ struct StepRow: View {
                 }
             }
         }
+    }
+}
+
+extension StepRow {
+    struct MixerLine { let icon: String; let what: String; let howTo: String }
+    var mixerLines: [MixerLine] {
+        var out: [MixerLine] = []
+        if let eq = step.eq {
+            let s = model.mixer.setting(eq)
+            out.append(MixerLine(icon: "slider.vertical.3", what: s.what, howTo: s.howTo))
+        }
+        if let d = step.dyn {
+            let s = model.mixer.setting(d)
+            out.append(MixerLine(icon: "waveform.path.ecg", what: s.what, howTo: s.howTo))
+        }
+        return out
     }
 }
 

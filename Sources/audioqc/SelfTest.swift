@@ -119,6 +119,7 @@ func runSelfTest() -> Int32 {
                sum.status == .warning && (sum.steps.first?.problem.contains("BAIXO") ?? false) && (sum.steps.first?.text.contains("MASTER") ?? false))
 
     stemChecks()
+    mixerChecks()
 
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("audioqc-selftest.wav")
     let w = sine(440, amp: 1.2, seconds: 0.1)
@@ -239,4 +240,18 @@ private func stemChecks() {
                  a.stem(.vocals)?.relativeToMixLU ?? .nan, a.stem(.drums)?.relativeToMixLU ?? .nan,
                  a.stem(.bass)?.relativeToMixLU ?? .nan, a.stem(.other)?.relativeToMixLU ?? .nan,
                  a.vocalToAccompanimentLU ?? .nan))
+}
+
+private func mixerChecks() {
+    let mud = EQHint(.peak, 280, gain: -3, q: 1.4, channel: "violão")
+    expectTrue("Mesa X32: 280 Hz cai na banda Low Mid (2)", MixerProfile.x32.setting(mud).what.hasPrefix("Low Mid (2): Freq ~280 Hz, Gain −3 dB"))
+    expectTrue("Mesa Ui24R: 280 Hz cai no ponto 2 (vermelho)", MixerProfile.ui24.setting(mud).what.hasPrefix("Ponto 2 (vermelho)"))
+    expectTrue("Mesa analógica: 280 Hz → MID ou LOW com aviso de aproximação",
+               MixerProfile.analog3.setting(mud).what.contains("o MID é o mais próximo"))
+    let hpf = MixerProfile.x32.setting(EQHint(.highPass, 90, channel: "voz"))
+    expectTrue("Mesa X32: HPF → Lo Cut na aba eq", hpf.what.contains("90 Hz") && hpf.howTo.contains("Lo Cut"))
+    expectTrue("Mesa Ui24R: de-esser existe", MixerProfile.ui24.setting(DynHint(.deEsser, channel: "voz")).howTo.contains("DE-ESSER"))
+    let comp = MixerProfile.x32.setting(DynHint(.compressor, channel: "voz", threshold: -18, ratio: 3, attack: 10, release: 100))
+    expectTrue("Mesa X32: compressor com valores e aba dyn",
+               comp.what.contains("razão 3:1") && comp.what.contains("−18 dB") && comp.howTo.contains("'dyn'"))
 }

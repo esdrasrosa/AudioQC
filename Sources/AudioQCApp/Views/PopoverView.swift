@@ -205,7 +205,7 @@ struct PopoverView: View {
             case 3:
                 OperatorView()
             case 0:
-                RTAView(spectrum: model.spectrum).frame(height: 120)
+                RTAView(spectrum: model.spectrum, hints: Array(Set(model.findings.compactMap(\.eq))), mixer: model.mixer).frame(height: 120)
                 if let s = model.spectrum {
                     HStack {
                         Text("Banda efetiva \(fmt(s.effectiveBandwidthHz / 1000)) kHz")
@@ -309,7 +309,7 @@ struct MainWindowView: View {
                     Text("Loudness — últimos 60 s").font(.headline)
                     HistoryGraph(history: model.history, target: model.target.integratedLUFS, seconds: 60).frame(height: 140)
                     Text("RTA 1/3 oitava").font(.headline)
-                    RTAView(spectrum: model.spectrum).frame(height: 200)
+                    RTAView(spectrum: model.spectrum, hints: Array(Set(model.findings.compactMap(\.eq))), mixer: model.mixer).frame(height: 200)
                     if let tb = model.spectrum?.tonalBalance {
                         Text("Balanço tonal (LTAS)").font(.headline)
                         TonalBalanceView(balance: tb)

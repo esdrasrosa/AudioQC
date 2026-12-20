@@ -23,6 +23,10 @@ public struct Finding: Codable, Sendable, Identifiable {
     public var operatorAction: String?
     /// Como saber que resolveu ("O número grande fica verde").
     public var operatorCheck: String?
+    /// Ajuste de EQ sugerido (para traduzir para os botões da mesa e marcar no RTA).
+    public var eq: EQHint? = nil
+    /// Ajuste de dinâmica sugerido (compressor, limitador, gate, de-esser).
+    public var dyn: DynHint? = nil
 }
 
 /// Resumo para quem opera a live: um semáforo, uma frase e poucos passos.
@@ -34,6 +38,8 @@ public struct OperatorSummary: Codable, Sendable {
         public var text: String
         public var check: String?
         public var why: String
+        public var eq: EQHint? = nil
+        public var dyn: DynHint? = nil
     }
     public var status: Severity
     public var headline: String
@@ -45,7 +51,7 @@ public struct OperatorSummary: Codable, Sendable {
 /// Motor de regras: transforma métricas em achados e sugestões de melhoria.
 /// Serve de primeira linha (instantânea e gratuita) e de contexto para o Claude.
 public enum Diagnostics {
-    struct Op { var title: String; var action: String; var check: String? = nil }
+    struct Op { var title: String; var action: String; var check: String? = nil; var eq: EQHint? = nil; var dyn: DynHint? = nil }
 
     /// - Parameters:
     ///   - live: true = acompanhando uma transmissão (decide pelo loudness dos últimos 30 s);
@@ -60,7 +66,7 @@ public enum Diagnostics {
         var f: [Finding] = []
         func add(_ sev: Severity, _ cat: String, _ title: String, _ detail: String, _ sug: String, _ op: Op? = nil) {
             f.append(Finding(severity: sev, category: cat, title: title, detail: detail, suggestion: sug,
-                             operatorTitle: op?.title, operatorAction: op?.action, operatorCheck: op?.check))
+                             operatorTitle: op?.title, operatorAction: op?.action, operatorCheck: op?.check, eq: op?.eq, dyn: op?.dyn))
         }
         let measured = m.elapsedSeconds
         let master = "o volume geral (fader MASTER/saída da mesa, ou o volume do áudio no OBS)"
@@ -80,7 +86,8 @@ public enum Diagnostics {
                 "Reduza o ganho de saída ou use limiter true-peak.",
                 Op(title: "O som está estourando (distorcendo)",
                    action: "Baixe \(master) uns 2–3 dB. Se a mesa tiver limitador no master, ligue-o.",
-                   check: "O 'True Peak' deixa de ficar vermelho."))
+                   check: "O 'True Peak' deixa de ficar vermelho.",
+                   dyn: DynHint(.limiter, channel: "master", threshold: nil, ratio: 100, attack: 1, release: 60, ceiling: target.truePeakMaxDBTP, gr: 1...3, note: "Baixe o limiar até o GR acender só nos picos mais fortes")))
         }
 
         // ---------- Loudness ----------
@@ -108,7 +115,8 @@ public enum Diagnostics {
                     : String(format: "Suba %.1f dB de ganho na saída (há headroom: pico ficaria em %.1f dBTP).", gain, headroomAfterGain),
                     Op(title: "O som da live está BAIXO",
                        action: step + (needsLimiter ? " Se começar a estourar (True Peak vermelho), ligue um limitador no master e pare de subir." : ""),
-                       check: "O número 'S' fica perto de \(Int(target.integratedLUFS)) e a barra fica verde."))
+                       check: "O número 'S' fica perto de \(Int(target.integratedLUFS)) e a barra fica verde.",
+                       dyn: needsLimiter ? DynHint(.limiter, channel: "master", threshold: nil, ratio: 100, attack: 1, release: 60, ceiling: target.truePeakMaxDBTP, gr: 1...3, note: "Baixe o limiar até o GR acender só nos picos mais fortes") : nil))
             } else {
                 add(delta > (live ? 2 : 3) ? .warning : .info, "Loudness",
                     String(format: "%.1f LU acima do alvo", delta),
@@ -132,14 +140,16 @@ public enum Diagnostics {
                 String(format: "Limiter true-peak (oversampling ≥4×) com teto %.1f dBTP no fim da cadeia.", target.truePeakMaxDBTP),
                 Op(title: "Houve estouros (distorção) durante a live",
                    action: "Ligue o limitador no master da mesa (ou o filtro 'Limitador' no áudio do OBS, teto −1 dB). Se não tiver, baixe o master 2 dB.",
-                   check: "O 'True Peak máx' para de subir (zere a medição para conferir)."))
+                   check: "O 'True Peak máx' para de subir (zere a medição para conferir).",
+                   dyn: DynHint(.limiter, channel: "master", threshold: nil, ratio: 100, attack: 1, release: 60, ceiling: target.truePeakMaxDBTP, gr: 1...3, note: "Baixe o limiar até o GR acender só nos picos mais fortes")))
         } else if tp > target.truePeakMaxDBTP {
             add(.warning, "Picos", String(format: "True Peak %.2f dBTP acima de %.1f", tp, target.truePeakMaxDBTP),
                 "Pouca margem para o encoder da plataforma.",
                 String(format: "Ajuste o teto do limiter para %.1f dBTP (modo true-peak/ISP).", target.truePeakMaxDBTP),
                 Op(title: "Picos encostando no limite",
                    action: "Coloque um limitador no master com teto em −1 dB (no OBS: filtro 'Limitador' no áudio, limite −1 dB).",
-                   check: "O 'True Peak máx' fica abaixo de −1."))
+                   check: "O 'True Peak máx' fica abaixo de −1.",
+                   dyn: DynHint(.limiter, channel: "master", threshold: nil, ratio: 100, attack: 1, release: 60, ceiling: target.truePeakMaxDBTP, gr: 1...3, note: "Baixe o limiar até o GR acender só nos picos mais fortes")))
         }
         if let sp = m.samplePeakDBFS.max(), tp - sp > 0.5 {
             add(.info, "Picos", String(format: "Inter-sample peaks: +%.2f dB acima do sample peak", tp - sp),
@@ -166,7 +176,8 @@ public enum Diagnostics {
                         "Alivie o limiter (−2 a −4 dB de redução de ganho) ou use clipper suave + limiter.",
                         Op(title: "Som 'esmagado' (alto o tempo todo, sem respiro)",
                            action: "Diminua a compressão/limitador do master (menos redução) ou baixe o master 2 dB.",
-                           check: "O 'PLR' sobe para 8 ou mais."))
+                           check: "O 'PLR' sobe para 8 ou mais.",
+                           dyn: DynHint(.limiter, channel: "master", ratio: 100, attack: 1, release: 100, ceiling: target.truePeakMaxDBTP, gr: 0...2)))
                 } else if plr > 18 {
                     add(.info, "Dinâmica", String(format: "PLR %.1f dB — muito dinâmico para streaming", plr),
                         "Transientes muito acima do corpo do som; em ambiente ruidoso/celular o conteúdo some.",
@@ -179,7 +190,9 @@ public enum Diagnostics {
                         "Compressor na voz (3:1–4:1, ataque 5–10 ms, release 50–100 ms) + leveler/AGC lento; alvo LRA 4–8 LU para fala.",
                         Op(title: "Volume sobe e desce demais",
                            action: "Ligue o compressor no canal da voz (na mesa ou filtro 'Compressor' no OBS: razão 3:1, limiar ~−18 dB). Peça a quem fala para manter a mesma distância do microfone (um palmo).",
-                           check: "O 'LRA' fica abaixo de 10."))
+                           check: "O 'LRA' fica abaixo de 10.",
+                           dyn: DynHint(.compressor, channel: "voz", threshold: -18, ratio: 3, attack: 10, release: 100, makeup: 3, gr: 3...6,
+                                        note: "Ajuste o limiar até o medidor de redução (GR) marcar 3–6 dB quando a pessoa fala normal")))
                 }
                 if plr < 6 {
                     add(.info, "Dinâmica", String(format: "PLR %.1f dB", plr),
@@ -200,7 +213,9 @@ public enum Diagnostics {
                     "Gate/expansor (threshold ~6 dB acima do piso), redução de ruído e, na fonte: ganho de pré correto, microfone mais perto, cabos balanceados.",
                     Op(title: "Muito ruído de fundo nas pausas",
                        action: "Feche microfones que não estão em uso (mute). No OBS, adicione o filtro 'Supressão de ruído' na voz. Aproxime o microfone de quem fala e diminua o ganho.",
-                       check: "O 'Piso de ruído' cai para −55 ou menos."))
+                       check: "O 'Piso de ruído' cai para −55 ou menos.",
+                       dyn: DynHint(.gate, channel: "microfones de voz", attack: 1, release: 200,
+                                    note: "Limiar: comece bem baixo (−60 dB) e suba devagar até o ruído sumir nas pausas, parando antes de cortar o começo das palavras; se 'picotar', use EXP/Depth de 10–15 dB em vez de fechar tudo")))
             } else if nf > -60 && kind != .music {
                 add(.info, "Ruído", String(format: "Piso de ruído %.0f dBFS", nf),
                     "Aceitável, mas perceptível em fones nas pausas.", "Expansor leve nas pausas melhora a percepção de qualidade.",
@@ -270,14 +285,16 @@ public enum Diagnostics {
                     "Shelf de agudos −1.5 a −3 dB acima de ~6 kHz ou corte largo em 2.5–4 kHz.",
                     Op(title: "Som agudo/ardido demais",
                        action: "Baixe um pouco o agudo (HI) do master ou dos canais mais estridentes (geralmente pratos, guitarra ou voz).",
-                       check: "Fica mais confortável de ouvir no fone."))
+                       check: "Fica mais confortável de ouvir no fone.",
+                       eq: EQHint(.highShelf, 6000, gain: -2, channel: "master, ou o canal mais estridente")))
             } else if tilt < tiltLo {
                 add(.warning, "Tonalidade", String(format: "Espectro escuro/abafado (inclinação %.1f dB/oit)", tilt),
                     "Pouca energia em agudos — falta clareza/inteligibilidade.",
                     "Shelf de agudos +2 dB a partir de 8–10 kHz e/ou realce de presença (+2 dB em 3–5 kHz, Q 1).",
                     Op(title: "Som abafado (sem clareza)",
                        action: "Suba um pouco o agudo (HI) da voz e/ou do master. Confira se o microfone não está coberto ou virado para o lado.",
-                       check: "As palavras ficam mais fáceis de entender."))
+                       check: "As palavras ficam mais fáceis de entender.",
+                       eq: EQHint(.peak, 4000, gain: 2, q: 1, channel: "voz")))
             }
             if let sub = reg["Sub-grave"], let low = reg["Grave"] {
                 if kind == .speech && sub > -20 {
@@ -286,7 +303,8 @@ public enum Diagnostics {
                         "Passa-altas (HPF) em 80–100 Hz, 12–18 dB/oit, e pop filter.",
                         Op(title: "Ronco/batidas graves na voz",
                            action: "Ligue o filtro de graves (botão 'LOW CUT'/'HPF' ou '80 Hz') no canal da voz. Evite encostar no pedestal.",
-                           check: "Somem os 'tuns' quando alguém fala 'P' ou bate na mesa."))
+                           check: "Somem os 'tuns' quando alguém fala 'P' ou bate na mesa.",
+                           eq: EQHint(.highPass, 90, channel: "voz")))
                 }
                 if low > -3 && kind != .music {
                     add(.warning, "Tonalidade", String(format: "Graves dominantes (%.0f dB do total em 60–250 Hz)", low),
@@ -294,7 +312,8 @@ public enum Diagnostics {
                         "Corte de 2–4 dB em 120–250 Hz (Q ~1) e HPF em 80 Hz.",
                         Op(title: "Voz embolada (grave demais)",
                            action: "Ligue o filtro de graves (LOW CUT) na voz e baixe um pouco o grave (LOW) do canal. Se tiver baixo/bumbo tocando, baixe-os 2 dB.",
-                           check: "A voz fica mais clara e menos 'embolada'."))
+                           check: "A voz fica mais clara e menos 'embolada'.",
+                           eq: EQHint(.peak, 180, gain: -3, q: 1, channel: "voz")))
                 }
             }
             let bandDB = Dictionary(uniqueKeysWithValues: zip(thirdOctaveCenters, s.ltasMid).map { ($0, $1) })
@@ -304,7 +323,8 @@ public enum Diagnostics {
                     add(.info, "Tonalidade", String(format: "Acúmulo em 250–315 Hz (+%.1f dB vs vizinhos)", mud),
                         "Região de 'caixa/embolado'.", "EQ: −2 a −3 dB em ~280 Hz, Q 1.4.",
                         Op(title: "Som 'de caixa de papelão'",
-                           action: "No EQ do violão/teclado (ou da voz), corte um pouco o médio-grave (~300 Hz)."))
+                           action: "No EQ do violão/teclado (ou da voz), corte um pouco o médio-grave (~300 Hz).",
+                           eq: EQHint(.peak, 280, gain: -3, q: 1.4, channel: "violão/teclado, ou voz")))
                 }
             }
             if kind != .music, let b6k = bandDB[6300], let b8k = bandDB[8000], let b2k = bandDB[2000], let b3k = bandDB[3150] {
@@ -313,7 +333,9 @@ public enum Diagnostics {
                     add(.warning, "Tonalidade", String(format: "Sibilância provável (6–8 kHz +%.1f dB vs 2–3 kHz)", sib),
                         "'S' e 'X' estridentes.", "De-esser em 5–8 kHz (redução 3–6 dB nos picos).",
                         Op(title: "Os 'S' da voz estão chiando",
-                           action: "Baixe um pouco o agudo (HI) da voz, ou peça para falar um pouco de lado para o microfone."))
+                           action: "Baixe um pouco o agudo (HI) da voz, ou peça para falar um pouco de lado para o microfone.",
+                           eq: EQHint(.peak, 6500, gain: -3, q: 2, channel: "voz"),
+                           dyn: DynHint(.deEsser, channel: "voz")))
                 }
             }
             if let nb = s.noiseBands, s.noiseSeconds >= 3, kind != .music {
@@ -331,7 +353,8 @@ public enum Diagnostics {
                         String(format: "Nas pausas, 63–100 Hz está %.0f dB acima de 5–8 kHz.", lowN - highN),
                         "Ar-condicionado, tráfego, vibração ou zumbido: HPF em 80–100 Hz.",
                         Op(title: "Ronco grave nas pausas",
-                           action: "Ligue o LOW CUT nos microfones de voz; afaste microfones do ar-condicionado/caixas de som."))
+                           action: "Ligue o LOW CUT nos microfones de voz; afaste microfones do ar-condicionado/caixas de som.",
+                           eq: EQHint(.highPass, 90, channel: "dos microfones de voz")))
                 }
             }
             if let hum = s.hum {
@@ -378,7 +401,8 @@ public enum Diagnostics {
                         Op(title: String(format: "%@: %.0f dB %@ da live de referência",
                                          r.label, abs(d.deltaDB), more ? "acima" : "abaixo"),
                            action: (more ? r.fixTooMuch : r.fixTooLittle).capitalizedFirst + ".",
-                           check: "Some o sintoma (\(more ? r.tooMuch : r.tooLittle)) e a diferença cai para menos de 3 dB em ~30 s."))
+                           check: "Some o sintoma (\(more ? r.tooMuch : r.tooLittle)) e a diferença cai para menos de 3 dB em ~30 s.",
+                           eq: Diagnostics.regionHint(r, deltaDB: d.deltaDB)))
                 }
             }
         }
@@ -399,7 +423,7 @@ public enum Diagnostics {
             .filter { worst == .info || $0.severity >= .warning }
             .prefix(maxSteps)
             .map { OperatorSummary.Step(severity: $0.severity, problem: $0.operatorTitle ?? $0.title,
-                                        text: $0.operatorAction!, check: $0.operatorCheck, why: $0.detail) }
+                                        text: $0.operatorAction!, check: $0.operatorCheck, why: $0.detail, eq: $0.eq, dyn: $0.dyn) }
         let fine = findings.filter { $0.severity == .ok }.compactMap(\.operatorTitle)
         let headline: String
         switch worst {
@@ -409,6 +433,26 @@ public enum Diagnostics {
         case .ok: headline = findings.isEmpty ? "Aguardando som…" : "Som da live OK — não precisa mexer"
         }
         return OperatorSummary(status: worst, headline: headline, steps: Array(steps), fine: fine)
+    }
+}
+
+extension Diagnostics {
+    /// Ajuste de EQ para corrigir uma região que está a mais/a menos.
+    static func regionHint(_ r: FrequencyRegion, deltaDB: Double) -> EQHint {
+        let g = -max(-6, min(6, (deltaDB * 0.7).rounded()))   // corrige ~70% da diferença, no máx. 6 dB
+        let center = sqrt(r.lowHz * min(r.highHz, 16_000))
+        let channel: String
+        switch r.name {
+        case "Sub-grave", "Grave": channel = "baixo/bumbo, ou master"
+        case "Médio-grave": channel = "violão/teclado, ou voz"
+        case "Médio", "Médio-agudo", "Presença": channel = "voz, ou o instrumento mais forte nessa faixa"
+        default: channel = "master, ou pratos/overhead"
+        }
+        switch r.name {
+        case "Sub-grave": return EQHint(.lowShelf, 60, gain: g, channel: channel)
+        case "Brilho": return EQHint(.highShelf, 7000, gain: g, channel: channel)
+        default: return EQHint(.peak, center, gain: g, q: 1, channel: channel)
+        }
     }
 }
 

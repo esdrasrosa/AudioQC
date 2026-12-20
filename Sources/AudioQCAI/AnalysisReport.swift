@@ -46,6 +46,8 @@ public struct AnalysisReport: Codable, Sendable {
     public var referenceDeltasDB: [RegionDelta]?
     /// Medição por instrumento (Demucs), quando foi feita.
     public var stems: StemReport?
+    /// Mesa de som usada (para dar instruções no vocabulário dela).
+    public var mixer: String?
 
     public init(reason: String, source: String, kind: ContentKind, target: LoudnessTarget,
                 meter: MeterSnapshot, spectrum: SpectrumSnapshot?, history: [MetricSample],
@@ -97,6 +99,12 @@ public struct AnalysisReport: Codable, Sendable {
         return r
     }
 
+    public func withMixer(_ name: String?) -> AnalysisReport {
+        var r = self
+        r.mixer = name
+        return r
+    }
+
     public func json() -> String {
         let enc = JSONEncoder()
         enc.outputFormatting = [.sortedKeys]
@@ -125,6 +133,10 @@ public enum PromptBuilder {
     - effectiveBandwidthHz + bandwidthIsBrickwall=true: degrau de codec/baixo bitrate.
     - localFindings vêm de regras determinísticas; confirme, refine ou conteste com base nos números.
     - setup: equipamento e instrumentos/canais da live — use para nomear canais concretos.
+    - mixer (opcional): mesa de som usada. Dê as instruções de EQ nos nomes e controles dela \
+    (ex.: X32: bandas LOW / LOW MID / HIGH MID / HIGH com FREQ, GAIN e Q, LOW CUT na seção CONFIG/PREAMP; \
+    Soundcraft Ui: canal → aba EQ com 4 bandas, HPF e de-esser, pelo tablet). localFindings[].eq traz o ajuste sugerido \
+    (filtro, frequência, ganho, Q, canal).
     - stems (opcional): instrumentos separados pelo Demucs (vocals, drums, bass, other) e medidos sozinhos; \
     relativeToMixLU = loudness do instrumento − loudness da mix; vocalToAccompanimentLU = voz − (bateria+baixo+outros). \
     A separação tem vazamento de alguns dB; trate diferenças < 2 LU como iguais.

@@ -7,6 +7,10 @@ struct RTAView: View {
     let spectrum: SpectrumSnapshot?
     var showLR = true
     var range: ClosedRange<Double> = -90...0
+    /// Ajustes sugeridos (desenhados como faixas com seta ▲▼).
+    var hints: [EQHint] = []
+    /// Mesa: mostra as zonas das bandas e o nome da banda em cada alerta.
+    var mixer: MixerProfile? = nil
 
     var body: some View {
         Canvas { ctx, size in
@@ -38,6 +42,41 @@ struct RTAView: View {
                 line(s.ltasRight, .red)
             } else {
                 line(s.ltasMid, .orange)
+            }
+            // posição horizontal de uma frequência (mesma escala das barras de 1/3 oit)
+            func xf(_ hz: Double) -> CGFloat {
+                let idx = 3 * log2(max(10, hz) / thirdOctaveCenters[0])
+                return min(size.width, max(0, (CGFloat(idx) + 0.5) * bw))
+            }
+            if let mixer {
+                for (k, b) in mixer.bands.enumerated() {
+                    let x0 = xf(b.typicalLowHz), x1 = xf(b.typicalHighHz)
+                    if k % 2 == 0 {
+                        ctx.fill(Path(CGRect(x: x0, y: 0, width: x1 - x0, height: size.height)), with: .color(.secondary.opacity(0.06)))
+                    }
+                    let label = b.sweepable ? b.name : "\(b.name) (\(Int(b.minHz)) Hz)"
+                    ctx.draw(Text(label).font(.system(size: 8)).foregroundColor(.secondary),
+                             at: CGPoint(x: (x0 + x1) / 2, y: 7))
+                }
+            }
+            for h in hints {
+                let r = h.affectedRange
+                let x0 = xf(r.lowerBound), x1 = xf(r.upperBound)
+                let cut = h.filter == .highPass || h.gainDB < 0
+                let color: Color = cut ? .red : .green
+                ctx.fill(Path(roundedRect: CGRect(x: x0, y: 14, width: max(6, x1 - x0), height: size.height - 28), cornerRadius: 4),
+                         with: .color(color.opacity(0.13)))
+                let cx = h.filter == .highPass ? xf(h.frequencyHz) : (x0 + x1) / 2
+                let txt = h.filter == .highPass ? "◀ HPF \(Int(h.frequencyHz)) Hz"
+                    : String(format: "%@ %@%.0f dB", cut ? "▼" : "▲", cut ? "−" : "+", abs(h.gainDB))
+                var line = Path(); line.move(to: .init(x: cx, y: 14)); line.addLine(to: .init(x: cx, y: size.height - 14))
+                ctx.stroke(line, with: .color(color.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                ctx.draw(Text(txt).font(.system(size: 10, weight: .bold)).foregroundColor(color),
+                         at: CGPoint(x: min(max(cx, 34), size.width - 34), y: 24))
+                if let mixer, h.filter != .highPass {
+                    ctx.draw(Text(mixer.band(for: h.frequencyHz).name).font(.system(size: 8)).foregroundColor(color),
+                             at: CGPoint(x: min(max(cx, 34), size.width - 34), y: 36))
+                }
             }
             for (i, label) in [(1, "25"), (7, "100"), (17, "1k"), (27, "10k")] where i < n {
                 ctx.draw(Text(label).font(.system(size: 8)).foregroundColor(.secondary),
