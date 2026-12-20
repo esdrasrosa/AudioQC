@@ -45,7 +45,13 @@ Gatilhos automáticos (configuráveis): mudo > 3 s, True Peak > −1 dBTP, Short
 
 ## Validação
 
-`swift test` roda 16 testes, incluindo:
+Com só o Command Line Tools (sem Xcode), rode o autoteste embutido no CLI:
+
+```bash
+swift run -c release audioqc selftest
+```
+
+Com o Xcode completo instalado, `swift test` roda a suíte XCTest equivalente (16 testes). As verificações incluem:
 - coeficientes K-weighting a 48 kHz idênticos à BS.1770-4;
 - EBU Tech 3341 (seno 1 kHz −23 dBFS → −23.0 LUFS; −33; gating);
 - EBU Tech 3342 (alternância −20/−30 → LRA 10 LU);
@@ -56,10 +62,10 @@ Num sinal sintético com voz + ruído −55 dBFS + zumbido 60 Hz + corte em 11 k
 
 ## Compilar e rodar
 
-Requisitos: macOS 14.2+ (Core Audio Taps), Xcode 15.2+ ou CLT com Swift 5.9+.
+Requisitos: macOS 14.2+ (Core Audio Taps), Command Line Tools ou Xcode com Swift 5.9+ (funciona em Mac Intel e Apple Silicon). `swift test` precisa do Xcode completo, porque o XCTest não vem no Command Line Tools.
 
 ```bash
-swift test
+swift run -c release audioqc selftest
 ```
 
 ```bash

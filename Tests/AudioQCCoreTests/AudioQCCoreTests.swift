@@ -1,3 +1,5 @@
+// XCTest só existe com o Xcode completo; sem ele, use `audioqc selftest`.
+#if canImport(XCTest)
 import XCTest
 @testable import AudioQCCore
 @testable import AudioQCAI
@@ -191,3 +193,4 @@ final class AudioQCCoreTests: XCTestCase {
         XCTAssertLessThanOrEqual(rep.last30s.count, 32)
     }
 }
+#endif

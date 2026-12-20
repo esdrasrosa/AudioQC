@@ -13,12 +13,15 @@ import AudioQCAI
 
 func usage() -> Never {
     FileHandle.standardError.write("""
-    uso: audioqc <arquivo.wav> [--target youtube|spotify|apple|podcast|live|ebu|atsc]
+    uso: audioqc selftest            (verifica o motor de medição)
+         audioqc <arquivo.wav> [--target youtube|spotify|apple|podcast|live|ebu|atsc]
                  [--kind music|speech|mixed] [--json] [--prompt] [--ai] [--model ID]
 
     """.data(using: .utf8)!)
     exit(2)
 }
+
+if CommandLine.arguments.dropFirst().first == "selftest" { exit(runSelfTest()) }
 
 var args = Array(CommandLine.arguments.dropFirst())
 guard let path = args.first, !path.hasPrefix("--") else { usage() }

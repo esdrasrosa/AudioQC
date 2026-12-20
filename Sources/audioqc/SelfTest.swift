@@ -1,0 +1,135 @@
+import Foundation
+import AudioQCCore
+
+// Autoteste sem XCTest: roda com o Command Line Tools da Apple (sem Xcode).
+// Mesmas verificações de Tests/AudioQCCoreTests (EBU Tech 3341/3342, true peak,
+// fase, balanço, silêncio, clipping, ruído, espectro).
+
+private var failures = 0
+private var passed = 0
+
+private func expect(_ name: String, _ value: Double, _ expected: Double, _ tol: Double) {
+    let ok = value.isFinite && abs(value - expected) <= tol
+    if ok { passed += 1 } else { failures += 1 }
+    let label = name.padding(toLength: 44, withPad: " ", startingAt: 0)
+    print("\(ok ? "✅" : "❌") \(label)" + String(format: "%9.3f  (esperado %.3f ± %.2g)", value, expected, tol))
+}
+
+private func expectTrue(_ name: String, _ cond: Bool) {
+    if cond { passed += 1 } else { failures += 1 }
+    print("\(cond ? "✅" : "❌") \(name)")
+}
+
+private func sine(_ f: Double, amp: Double, seconds: Double, phase: Double = 0, fs: Double = 48_000) -> [Float] {
+    (0..<Int(seconds * fs)).map { Float(amp * sin(2 * .pi * f * Double($0) / fs + phase)) }
+}
+
+private func run(_ l: [Float], _ r: [Float]?, fs: Double = 48_000) -> AudioAnalyzer {
+    let a = AudioAnalyzer(sampleRate: fs, channelCount: r == nil ? 1 : 2)
+    var pos = 0
+    while pos < l.count {
+        let end = min(l.count, pos + 512)
+        a.process(left: Array(l[pos..<end]), right: r.map { Array($0[pos..<end]) })
+        pos = end
+    }
+    return a
+}
+
+func runSelfTest() -> Int32 {
+    let fs = 48_000.0
+    print("AudioQC selftest\n")
+
+    let p = KWeighting.preFilter(sampleRate: fs), r = KWeighting.rlbFilter(sampleRate: fs)
+    expect("K-weighting b0 (BS.1770-4)", p.b0, 1.53512485958697, 1e-6)
+    expect("K-weighting a1", p.a1, -1.69065929318241, 1e-6)
+    expect("RLB a2", r.a2, 0.99007225036621, 1e-6)
+
+    let s23 = sine(1000, amp: pow(10, -23.0 / 20), seconds: 20)
+    let a23 = run(s23, s23)
+    expect("EBU 3341 #1: −23 dBFS → Integrated", a23.loudness.integrated, -23, 0.1)
+    expect("EBU 3341 #1: Momentary", a23.loudness.momentary, -23, 0.1)
+    expect("EBU 3341 #1: Short-term", a23.loudness.shortTerm, -23, 0.1)
+
+    let s33 = sine(1000, amp: pow(10, -33.0 / 20), seconds: 20)
+    expect("EBU 3341 #2: −33 dBFS → Integrated", run(s33, s33).loudness.integrated, -33, 0.1)
+
+    let lo = sine(1000, amp: pow(10, -36.0 / 20), seconds: 10)
+    let hi = sine(1000, amp: pow(10, -23.0 / 20), seconds: 60)
+    let g = lo + hi + lo
+    expect("Gating (−36/−23/−36) → Integrated", run(g, g).loudness.integrated, -23, 0.1)
+
+    let lraSig = sine(1000, amp: 0.1, seconds: 20) + sine(1000, amp: pow(10, -30.0 / 20), seconds: 20)
+    expect("EBU 3342 #1: LRA", run(lraSig, lraSig).loudness.loudnessRange, 10, 1)
+
+    let isp = sine(12_000, amp: 1, seconds: 1, phase: .pi / 4)
+    let ai = run(isp, isp).snapshot()
+    expect("Inter-sample: sample peak (dBFS)", ai.samplePeakDBFS.max()!, -3.01, 0.05)
+    expect("Inter-sample: true peak (dBTP)", ai.maxTruePeakDBTP, 0, 0.6)
+    let lf = sine(997, amp: 0.5, seconds: 1)
+    expect("True peak 997 Hz a −6 dBFS", run(lf, lf).snapshot().maxTruePeakDBTP, -6.02, 0.1)
+
+    let s = sine(440, amp: 0.3, seconds: 3)
+    expect("Correlação L = R", run(s, s).snapshot().averageCorrelation, 1, 0.01)
+    let inv = run(s, s.map { -$0 })
+    expect("Correlação L = −R", inv.snapshot().averageCorrelation, -1, 0.01)
+    expectTrue("Alerta de fase disparado", inv.drainAlerts().contains { $0.kind == .phase })
+    expect("Balanço R −6 dB", run(s, s.map { $0 * 0.501187 }).snapshot().averageBalanceDB, 6, 0.1)
+
+    let sil = sine(440, amp: 0.3, seconds: 2) + [Float](repeating: 0, count: Int(4 * fs))
+    expectTrue("Alerta de silêncio > 3 s", run(sil, sil).drainAlerts().contains { $0.kind == .silence })
+    let clip = sine(100, amp: 2, seconds: 1).map { max(-1, min(1, $0)) }
+    expectTrue("Clipping detectado", run(clip, clip).snapshot().clipEvents > 50)
+
+    var rng = SystemRandomNumberGenerator()
+    let n = Int(20 * fs), na = pow(10, -60.0 / 20) * sqrt(3.0)
+    var nz = (0..<n).map { _ in Float(Double.random(in: -na...na, using: &rng)) }
+    for i in 0..<n where (i / Int(fs / 2)) % 2 == 0 { nz[i] += Float(0.2 * sin(2 * .pi * 300 * Double(i) / fs)) }
+    expect("Piso de ruído −60 dBFS", run(nz, nz).snapshot().noiseFloorDBFS ?? -999, -60, 1.5)
+
+    let sp = SpectrumAnalyzer(sampleRate: fs)
+    let k1 = sine(1000, amp: 1, seconds: 8192 / fs)
+    let snap = sp.analyze(left: k1, right: k1, hopSeconds: 0.1)
+    expect("RTA: seno 1 kHz 0 dBFS na banda de 1 kHz", snap.rtaMid[thirdOctaveCenters.firstIndex(of: 1000)!], 0, 0.5)
+
+    let sp2 = SpectrumAnalyzer(sampleRate: fs)
+    for _ in 0..<20 {
+        let x: [Float] = (0..<8192).map { i in
+            let t = Double(i) / fs
+            let h1: Double = 0.05 * sin(2 * Double.pi * 60 * t)
+            let h2: Double = 0.03 * sin(2 * Double.pi * 120 * t)
+            let h3: Double = 0.02 * sin(2 * Double.pi * 180 * t)
+            let noise: Double = Double.random(in: -0.01...0.01, using: &rng)
+            return Float(h1 + h2 + h3 + noise)
+        }
+        _ = sp2.analyze(left: x, right: x, hopSeconds: 0.17)
+    }
+    let z = [Float](repeating: 0, count: 8192)
+    expectTrue("Zumbido de 60 Hz detectado", sp2.analyze(left: z, right: z, hopSeconds: 0).hum?.fundamentalHz == 60)
+
+    let sp3 = SpectrumAnalyzer(sampleRate: fs)
+    let freqs = stride(from: 50.0, to: 8000, by: 37.0).map { $0 }
+    let ph = freqs.map { _ in Double.random(in: 0..<(2 * .pi), using: &rng) }
+    var bw = 0.0
+    for b in 0..<8 {
+        let x: [Float] = (0..<8192).map { i in
+            let t = Double(i + b * 8192) / fs
+            var v = 0.0
+            for (k, f) in freqs.enumerated() { v += sin(2 * .pi * f * t + ph[k]) }
+            return Float(v * 0.005)
+        }
+        bw = sp3.analyze(left: x, right: x, hopSeconds: 0.17).effectiveBandwidthHz
+    }
+    expect("Corte de banda em 8 kHz (kHz)", bw / 1000, 8.2, 1.2)
+
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("audioqc-selftest.wav")
+    let w = sine(440, amp: 1.2, seconds: 0.1)
+    if (try? WAV.writeFloat32(url: url, sampleRate: fs, channels: [w, w])) != nil,
+       let back = try? WAV.read(url: url) {
+        expectTrue("WAV float32 ida e volta", back.channels.count == 2 && back.channels[1][100] == w[100])
+    } else {
+        expectTrue("WAV float32 ida e volta", false)
+    }
+
+    print("\n\(passed) ok, \(failures) falha(s)")
+    return failures == 0 ? 0 : 1
+}

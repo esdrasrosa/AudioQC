@@ -1,6 +1,8 @@
 // swift-tools-version:5.9
 import PackageDescription
 
+// Testes: `swift run -c release audioqc selftest` funciona só com o Command Line
+// Tools; `swift test` (XCTest) exige o Xcode completo.
 // AudioQC — medição de transmissão (LUFS, True Peak, LRA, ruído, RTA, fase)
 // O núcleo (AudioQCCore) é Swift puro e compila em macOS e Linux.
 // O app de barra de menus (AudioQCApp) só compila em macOS 14.2+.
@@ -27,7 +29,7 @@ targets.append(.executableTarget(
 
 let package = Package(
     name: "AudioQC",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS("14.2")],   // Core Audio Taps exigem 14.2+
     products: products,
     targets: targets
 )
