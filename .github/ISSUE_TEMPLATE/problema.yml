@@ -1,0 +1,44 @@
+name: Problema
+description: Algo não funcionou (instalação, captura, medição errada, travou).
+title: "[Problema] "
+labels: ["problema"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        No app, **⋯ → Relatar problema** já copiou as informações do seu Mac: cole no primeiro campo (⌘V).
+        Se o app nem abre, informe a versão do macOS e o chip (Intel ou Apple Silicon) em **Menu  → Sobre este Mac**.
+  - type: textarea
+    id: info
+    attributes:
+      label: Informações copiadas pelo app (ou versão do macOS e chip)
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: etapa
+    attributes:
+      label: Onde aconteceu?
+      options:
+        - Baixar / abrir o app pela primeira vez
+        - Permissão de áudio (não captura nada)
+        - Medição (números estranhos)
+        - Dicas do Operador
+        - Referência (arquivo / link)
+        - Instrumentos (Demucs)
+        - Claude (análise / copiar)
+        - Compilar a partir do código
+        - Outro
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: O que você fez e o que aconteceu
+      description: Passo a passo. Se tiver mensagem de erro, cole aqui. Prints ajudam muito.
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que você esperava

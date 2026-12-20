@@ -3,6 +3,24 @@
 Medidor de qualidade de transmissão para macOS (barra de menus) + CLI.
 Captura o áudio **do sistema, de um app (ex.: navegador com YouTube) ou de uma placa**, mede tudo localmente em tempo real e chama o **Claude** só para o diagnóstico em linguagem natural.
 
+## Baixar e instalar
+
+**[⬇ Baixar a última versão](https://github.com/esdrasrosa/AudioQC/releases/latest)**: arquivo `AudioQC-…-macOS.zip`, macOS 14.2+, Intel ou Apple Silicon. Abra o zip, arraste para **Aplicativos** e, na primeira vez, libere em **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**.
+
+- Passo a passo e problemas comuns: **[docs/INSTALAR.md](docs/INSTALAR.md)**
+- Ajude a validar (roteiro de testes de 5 minutos): **[docs/VALIDACAO.md](docs/VALIDACAO.md)**
+- Relatos: no app, **⋯ → Relatar validação / Relatar problema** copia as informações e abre o formulário em [Issues](https://github.com/esdrasrosa/AudioQC/issues).
+
+Para compilar a partir do código, veja [Compilar e rodar](#compilar-e-rodar).
+
+### Publicar uma versão (mantenedor)
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+O GitHub Actions compila o app universal num Mac da nuvem, roda os testes e cria a página em Releases com o zip. A cada envio para `main`, o workflow **CI** compila e testa (aba *Actions*).
+
 ```
 ┌─────────────── Captura (sem driver virtual) ───────────────┐
 │ Core Audio Taps (macOS 14.2+)       AVAudioEngine           │

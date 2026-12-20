@@ -1,0 +1,15 @@
+## Como instalar
+
+1. Baixe **AudioQC-…-macOS.zip** abaixo, abra e arraste o **AudioQC** para **Aplicativos**.
+2. Na primeira vez o macOS bloqueia (app sem assinatura paga da Apple): vá em **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**.
+3. O AudioQC fica na **barra de menus**, perto do relógio.
+
+Passo a passo completo e solução de problemas: [docs/INSTALAR.md](https://github.com/esdrasrosa/AudioQC/blob/main/docs/INSTALAR.md). Para ajudar a validar: [docs/VALIDACAO.md](https://github.com/esdrasrosa/AudioQC/blob/main/docs/VALIDACAO.md).
+
+Requer macOS 14.2+ · Intel e Apple Silicon (app universal).
+
+**Arquivos**
+- `AudioQC-…-macOS.zip`: o app.
+- `audioqc-cli-…-macOS.zip`: linha de comando para analisar arquivos WAV (opcional).
+- `install-demucs.sh`: instalador do Demucs (o app já traz esse script; botão na aba Instrumentos).
+- `SHA256SUMS.txt`: somas de verificação.

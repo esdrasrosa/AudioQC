@@ -1,6 +1,7 @@
 #if os(macOS)
 import Foundation
 import SwiftUI
+import AppKit
 import AudioQCCore
 import AudioQCAI
 
@@ -42,6 +43,34 @@ extension AppModel {
         }
     }
 
+    /// Abre o Terminal rodando o instalador do Demucs que vai dentro do app.
+    func installDemucs() {
+        guard let script = Bundle.main.url(forResource: "install-demucs", withExtension: "sh") else {
+            stemStatus = DemucsRunner.installHint
+            return
+        }
+        let dir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".audioqc")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let cmd = dir.appendingPathComponent("instalar-demucs.command")
+        let text = """
+        #!/bin/bash
+        clear
+        echo "Instalando o Demucs para o AudioQC (≈1 GB, alguns minutos)…"
+        echo
+        bash '\(script.path.replacingOccurrences(of: "'", with: "'\\''"))'
+        echo
+        read -p "Terminou. Volte ao AudioQC e clique em 'Analisar instrumentos'. (Enter fecha esta janela) "
+        """
+        do {
+            try text.write(to: cmd, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cmd.path)
+            NSWorkspace.shared.open(cmd)
+            stemStatus = "O instalador abriu no Terminal. Quando ele disser '✅ Demucs pronto', volte aqui."
+        } catch {
+            stemStatus = "Não consegui abrir o instalador: \(error.localizedDescription)"
+        }
+    }
+
     /// Guarda os níveis por instrumento na referência (cria uma com o som atual se não houver).
     func saveStemsToReference() -> String {
         guard let st = stemReport else { return "Rode 'Analisar instrumentos' primeiro." }
@@ -69,13 +98,18 @@ struct InstrumentsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !model.demucs.isInstalled {
+                Text("Para separar os instrumentos, o AudioQC usa o Demucs, que precisa ser instalado uma vez (≈1 GB, alguns minutos, precisa de internet só nessa hora).")
+                    .font(.caption).fixedSize(horizontal: false, vertical: true)
+                Button { model.installDemucs() } label: { Label("Instalar Demucs (abre o Terminal)", systemImage: "arrow.down.circle") }
+            }
             HStack {
                 Button {
                     model.analyzeInstruments()
                 } label: {
                     Label("Analisar instrumentos (últimos 30 s)", systemImage: "waveform.badge.magnifyingglass")
                 }
-                .disabled(model.stemBusy || !model.isRunning)
+                .disabled(model.stemBusy || !model.isRunning || !model.demucs.isInstalled)
                 if model.stemBusy { ProgressView().controlSize(.small) }
                 Spacer()
             }

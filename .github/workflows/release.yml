@@ -1,0 +1,56 @@
+name: Release
+
+# Para publicar uma versão:  git tag v0.2.0 && git push origin v0.2.0
+# O GitHub compila o app universal e cria a página de download em Releases.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versão (ex.: 0.2.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versão
+        id: v
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ]; then V="${GITHUB_REF_NAME#v}"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Autoteste
+        run: swift run -c release audioqc selftest
+      - name: Compila o app universal
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: ./scripts/build-app.sh --universal
+      - name: Compila a linha de comando (audioqc)
+        run: |
+          swift build -c release --product audioqc --arch arm64 --arch x86_64
+          cp "$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/audioqc" build/audioqc
+      - name: Empacota
+        run: |
+          V=${{ steps.v.outputs.version }}
+          ditto -c -k --keepParent build/AudioQC.app "build/AudioQC-$V-macOS.zip"
+          (cd build && zip -q "audioqc-cli-$V-macOS.zip" audioqc)
+          shasum -a 256 build/*.zip > build/SHA256SUMS.txt
+          cat build/SHA256SUMS.txt
+      - name: Publica
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.v.outputs.version }}
+          TAG="v$V"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "AudioQC $V" --notes-file docs/release-notes.md
+          fi
+          gh release upload "$TAG" build/AudioQC-$V-macOS.zip build/audioqc-cli-$V-macOS.zip build/SHA256SUMS.txt scripts/install-demucs.sh --clobber

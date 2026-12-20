@@ -1,0 +1,29 @@
+name: CI
+
+# Compila o app num Mac do GitHub e roda os testes a cada envio para main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versão do Swift
+        run: swift --version
+      - name: Autoteste do motor de medição
+        run: swift run -c release audioqc selftest
+      - name: Testes (XCTest)
+        run: swift test -c release
+      - name: App universal (Intel + Apple Silicon)
+        run: ./scripts/build-app.sh --universal
+      - name: Confere o pacote
+        run: |
+          lipo -archs build/AudioQC.app/Contents/MacOS/AudioQC | grep -q x86_64
+          lipo -archs build/AudioQC.app/Contents/MacOS/AudioQC | grep -q arm64
+          codesign --verify --verbose build/AudioQC.app
+          test -f build/AudioQC.app/Contents/Resources/install-demucs.sh

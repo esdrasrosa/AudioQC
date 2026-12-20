@@ -237,6 +237,10 @@ struct PopoverView: View {
                     Button("Copiar relatório JSON") { model.copyReportJSON() }
                     SettingsLink { Text("Preferências…") }
                     Divider()
+                    Button("Relatar validação (copia as medições)…") { model.reportOnGitHub(template: "validacao.yml") }
+                    Button("Relatar problema (copia as informações)…") { model.reportOnGitHub(template: "problema.yml") }
+                    Text("AudioQC \(AppInfo.version)")
+                    Divider()
                     Button("Sair") { NSApp.terminate(nil) }
                 } label: { Image(systemName: "ellipsis.circle") }
                     .menuStyle(.borderlessButton).fixedSize()

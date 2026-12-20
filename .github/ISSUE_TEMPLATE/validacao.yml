@@ -1,0 +1,52 @@
+name: Relato de validação
+description: Usou o AudioQC numa live ou num teste? Conte como foi (vale também quando deu tudo certo).
+title: "[Validação] "
+labels: ["validação"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por testar! No app, **⋯ → Relatar validação** já copiou as medições: cole no primeiro campo (⌘V).
+  - type: textarea
+    id: info
+    attributes:
+      label: Informações copiadas pelo app
+      description: Versão, macOS, chip, fonte e medições.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: situacao
+    attributes:
+      label: Em que situação você usou?
+      options:
+        - Live real (culto, show, evento)
+        - Vídeo/música do YouTube tocando no navegador
+        - Placa de áudio / mesa (teste, sem transmitir)
+        - Arquivo de áudio (CLI ou referência)
+        - Outra
+    validations:
+      required: true
+  - type: dropdown
+    id: dicas
+    attributes:
+      label: As dicas do modo Operador fizeram sentido?
+      options:
+        - Sim, segui e o som melhorou
+        - Em parte (explique abaixo)
+        - Não, estavam erradas (explique abaixo)
+        - Não usei o modo Operador
+  - type: textarea
+    id: comparacao
+    attributes:
+      label: Comparou com outro medidor?
+      description: "Ex.: Youlean Loudness Meter, medidor da mesa/OBS, 'Estatísticas para nerds' do YouTube. Diga os números dos dois."
+  - type: textarea
+    id: instrumentos
+    attributes:
+      label: Aba Instrumentos (Demucs)
+      description: Usou? O que ela disse sobre voz, bateria, baixo e outros bateu com o que você ouviu? Quanto tempo levou?
+  - type: textarea
+    id: comentarios
+    attributes:
+      label: O que achou / o que faltou
