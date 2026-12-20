@@ -263,6 +263,7 @@ struct SidePanel: View {
                 Text("Operador").tag(0)
                 Text("Referência").tag(1)
                 Text("Instrumentos").tag(4)
+                Text("Mesa").tag(5)
                 Text("Técnico").tag(2)
                 Text("Claude").tag(3)
             }
@@ -283,6 +284,8 @@ struct SidePanel: View {
                 ScrollView { FindingsList(findings: model.findings, limit: 40) }
             case 4:
                 ScrollView { InstrumentsView().frame(maxWidth: .infinity, alignment: .leading) }
+            case 5:
+                MixerView()
             default:
                 AIPanel(maxHeight: .infinity)
             }

@@ -48,6 +48,8 @@ public struct AnalysisReport: Codable, Sendable {
     public var stems: StemReport?
     /// Mesa de som usada (para dar instruções no vocabulário dela).
     public var mixer: String?
+    /// Estado lido da mesa pela rede (canais, EQ, dinâmica, medidores), quando conectada.
+    public var mixerChannels: [String]?
 
     public init(reason: String, source: String, kind: ContentKind, target: LoudnessTarget,
                 meter: MeterSnapshot, spectrum: SpectrumSnapshot?, history: [MetricSample],
@@ -99,6 +101,12 @@ public struct AnalysisReport: Codable, Sendable {
         return r
     }
 
+    public func withMixerChannels(_ lines: [String]?) -> AnalysisReport {
+        var r = self
+        r.mixerChannels = lines
+        return r
+    }
+
     public func withMixer(_ name: String?) -> AnalysisReport {
         var r = self
         r.mixer = name
@@ -137,6 +145,9 @@ public enum PromptBuilder {
     (ex.: X32: bandas LOW / LOW MID / HIGH MID / HIGH com FREQ, GAIN e Q, LOW CUT na seção CONFIG/PREAMP; \
     Soundcraft Ui: canal → aba EQ com 4 bandas, HPF e de-esser, pelo tablet). localFindings[].eq traz o ajuste sugerido \
     (filtro, frequência, ganho, Q, canal).
+    - mixerChannels (opcional): estado lido da mesa pela rede agora — por canal: nome, nível de entrada (dBFS), \
+    Lo Cut, bandas de EQ alteradas, compressor/gate e redução (GR). Use para citar o canal exato ("Canal 3 'PASTOR'") \
+    e para não sugerir o que já está feito.
     - stems (opcional): instrumentos separados pelo Demucs (vocals, drums, bass, other) e medidos sozinhos; \
     relativeToMixLU = loudness do instrumento − loudness da mix; vocalToAccompanimentLU = voz − (bateria+baixo+outros). \
     A separação tem vazamento de alguns dB; trate diferenças < 2 LU como iguais.

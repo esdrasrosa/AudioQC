@@ -120,6 +120,7 @@ func runSelfTest() -> Int32 {
 
     stemChecks()
     mixerChecks()
+    x32Checks()
 
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("audioqc-selftest.wav")
     let w = sine(440, amp: 1.2, seconds: 0.1)
@@ -254,4 +255,41 @@ private func mixerChecks() {
     let comp = MixerProfile.x32.setting(DynHint(.compressor, channel: "voz", threshold: -18, ratio: 3, attack: 10, release: 100))
     expectTrue("Mesa X32: compressor com valores e aba dyn",
                comp.what.contains("razão 3:1") && comp.what.contains("−18 dB") && comp.howTo.contains("'dyn'"))
+}
+
+private func x32Checks() {
+    // OSC ida e volta
+    let m = OSCMessage("/ch/01/eq/2/f", [.float(0.5), .int(3), .string("abc"), .blob(Data([1, 2, 3]))])
+    expectTrue("OSC: codifica e decodifica", OSCMessage.decode(m.encoded()) == m)
+    expectTrue("X32: cliente recusa mensagem que altera a mesa", !X32Client.isReadOnly(OSCMessage("/ch/01/mix/fader", [.float(0.8)])))
+    expect("X32: Lo Cut normalizado → Hz", X32.logf(X32.normLog(101, 20, 400), 20, 400), 101, 0.01)
+    expectTrue("X32: nome 'PASTOR' = voz, 'AC GTR' = violão, 'BX' = baixo, 'OH L' = bateria",
+               ChannelRole.detect("PASTOR") == .voice && ChannelRole.detect("AC GTR") == .acoustic
+               && ChannelRole.detect("BX") == .bass && ChannelRole.detect("OH L") == .drums)
+
+    // leitura completa contra a X32 simulada
+    let port = UInt16(20000 + Int.random(in: 0..<20000))
+    let sim = X32Simulator(port: port)
+    guard sim.start() else { expectTrue("X32 simulada abriu a porta", false); return }
+    defer { sim.stop() }
+    let client = X32Client(host: "127.0.0.1", port: port)
+    client.start()
+    let deadline = Date().addingTimeInterval(4)
+    while Date() < deadline && (client.state.parametersRead < X32.allQueries.count - 1 || client.state.lastMeterUpdate == nil) {
+        Thread.sleep(forTimeInterval: 0.1)
+    }
+    let st = client.state
+    client.stop()
+    expectTrue("X32 simulada: leu todos os parâmetros (\(st.parametersRead))", st.parametersRead >= X32.allQueries.count - 1)
+    expectTrue("X32 simulada: nomes e Lo Cut", st.channels[0].name == "PASTOR" && !st.channels[0].hpOn && Int(st.channels[1].hpfHz.rounded()) == 110)
+    expect("X32 simulada: EQ do violão (Low Mid, dB)", st.channels[2].bands[1].gainDB, -3, 0.01)
+    expect("X32 simulada: medidor do baixo (dBFS)", st.channels[3].meterDB, -0.2, 0.05)
+    expect("X32 simulada: redução do compressor do BV (dB)", st.channels[1].compGRDB, 15, 0.1)
+    let f = Diagnostics.mixerFindings(st, kind: .mixed)
+    expectTrue("X32 simulada: acha baixo saturando, BV comprimido, pastor sem Lo Cut e master sem limitador",
+               f.contains { $0.title.contains("'BAIXO' saturando") } && f.contains { $0.title.contains("'BV 1' com compressão") }
+               && f.contains { $0.title.contains("'PASTOR' sem Lo Cut") } && f.contains { $0.title.contains("MAIN LR") })
+    expectTrue("X32 simulada: dica 'voz' encontra o canal do pastor e do BV", st.channels(for: "voz").map(\.number) == [1, 2])
+    Thread.sleep(forTimeInterval: 0.2)
+    expectTrue("X32 simulada: nenhuma tentativa de alterar a mesa", sim.writeAttempts.isEmpty)
 }

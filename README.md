@@ -79,6 +79,24 @@ Em **Preferências → Geral → Minha mesa**, escolha a mesa. As dicas passam a
 
 O RTA mostra as zonas das bandas da mesa ao fundo e marca com ▲▼ onde subir ou cortar. Os perfis da X32 e da Ui24R foram montados a partir das telas reais e estão **em validação**: se algum nome não bater, use *⋯ → Relatar problema*. Na CLI: `--mesa x32|ui24r|analogica3`.
 
+### Ler a X32/M32 pela rede (somente leitura)
+
+Com o Mac na mesma rede da mesa (cabo na porta **ETHERNET** da X32, ou pelo mesmo roteador do X32-Mix/X32-Edit), abra a janela grande → aba **Mesa** → **Procurar** (ou digite o IP: na mesa, *SETUP → network*). O app passa a mostrar, para cada canal:
+
+- **nome** da fita (e reconhece *PASTOR*, *BV 1*, *VIOLÃO*, *BAIXO*, *KICK*… como voz, violão, baixo, bateria);
+- **nível de entrada** com pico, **redução do compressor e do gate**;
+- **Lo Cut, bandas de EQ alteradas, compressor** e o estado do **MAIN LR**.
+
+Com isso as dicas citam o canal exato ("*Na mesa agora — Canal 1 'PASTOR': Lo Cut desligado*") e aparecem achados que só a mesa conta: canal **saturando no ganho**, voz **sem Lo Cut**, **compressão exagerada**, gate cortando a voz, master **sem limitador**. Tudo vai junto no texto do Claude.
+
+O app **só lê**: o cliente recusa por construção qualquer mensagem que altere a mesa (testado contra uma X32 simulada que registra tentativas de escrita). Protocolo: OSC em UDP 10023, o mesmo do X32-Edit e do Companion.
+
+Pelo terminal (útil para validar sem o app):
+
+```bash
+swift run -c release audioqc x32 procurar
+```
+
 ### Instrumentos: voz, bateria, baixo e outros (Demucs)
 
 A aba **Instrumentos** separa os últimos 30 s da live em **voz, bateria, baixo e outros** com o [Demucs](https://github.com/facebookresearch/demucs) (separação por IA, roda no próprio Mac, sem internet) e mede cada um sozinho. O app diz então, por exemplo:

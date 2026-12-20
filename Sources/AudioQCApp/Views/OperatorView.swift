@@ -124,6 +124,13 @@ struct StepRow: View {
                         }
                     }
                 }
+                ForEach(liveChannels, id: \.number) { c in
+                    Label {
+                        Text("Na mesa agora — \(c.label): ").bold() + Text(c.summary)
+                    } icon: { Image(systemName: "dot.radiowaves.left.and.right") }
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
                 if !mixerLines.isEmpty {
                     Button(showWhere ? "Ocultar caminho na mesa" : "Onde fica isso na \(model.mixer.shortName)?") { showWhere.toggle() }
                         .buttonStyle(.link).font(.caption2)
@@ -144,6 +151,13 @@ struct StepRow: View {
 
 extension StepRow {
     struct MixerLine { let icon: String; let what: String; let howTo: String }
+    /// Canais da X32 conectada que essa dica cita (até 3).
+    var liveChannels: [X32Channel] {
+        let ch = step.eq?.channel ?? step.dyn?.channel
+        guard let ch, !ch.hasPrefix("Canal"), !ch.hasPrefix("MAIN") else { return [] }
+        return Array(model.mixerChannels(for: ch).prefix(3))
+    }
+
     var mixerLines: [MixerLine] {
         var out: [MixerLine] = []
         if let eq = step.eq {

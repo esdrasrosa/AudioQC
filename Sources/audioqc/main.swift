@@ -14,6 +14,7 @@ import AudioQCAI
 func usage() -> Never {
     FileHandle.standardError.write("""
     uso: audioqc selftest            (verifica o motor de medição)
+         audioqc x32 <ip|procurar>   (lê a mesa X32/M32 pela rede, só leitura)
          audioqc <arquivo.wav> [--target youtube|spotify|apple|podcast|live|ebu|atsc]
                  [--kind music|speech|mixed] [--operador] [--setup "voz, violão, baixo…"]
                  [--salvar-ref ref.json] [--ref ref.json]
@@ -33,6 +34,9 @@ func usage() -> Never {
 }
 
 if CommandLine.arguments.dropFirst().first == "selftest" { exit(runSelfTest()) }
+if let c = CommandLine.arguments.dropFirst().first, c == "x32" || c == "x32-sim" {
+    exit(runX32Command(Array(CommandLine.arguments.dropFirst())))
+}
 
 var args = Array(CommandLine.arguments.dropFirst())
 guard let path = args.first, !path.hasPrefix("--") else { usage() }

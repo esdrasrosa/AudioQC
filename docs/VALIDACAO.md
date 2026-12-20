@@ -38,6 +38,16 @@ Numa live ou ensaio, peça para alguém **não técnico** usar só a aba **Opera
 3. Suba a voz (ou o baixo) uns 4–6 dB e analise de novo.
 4. Esperado: só o instrumento alterado aparece como "mais alto do que na referência".
 
+## 5. Leitura da X32 (rede)
+
+1. Ligue o Mac na mesma rede da X32 e, na janela grande, aba **Mesa → Procurar** (ou o IP).
+2. Confira se **os nomes dos canais** batem com a fita da mesa e se os **medidores** se mexem junto com os da X32.
+3. Mude na mesa o **Lo Cut** de um canal de voz e um **ganho de EQ**: em até 1 s o app mostra o novo valor.
+4. Ligue o compressor de um canal com Thr bem baixo: o app deve mostrar a redução (GR) e o aviso de compressão pesada.
+5. Confira que **nada mudou na mesa** só por conectar o app.
+
+Anote o modelo e o firmware (aparecem ao lado de "Conectado").
+
 ## O que relatar
 
 Versão do app, macOS, chip (o app copia isso sozinho), o que foi testado, os números dos dois medidores e o que você ouviu. Relatos de "funcionou" ajudam tanto quanto os de problema.

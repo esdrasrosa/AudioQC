@@ -206,7 +206,7 @@ public struct MixerProfile: Codable, Sendable, Identifiable, Hashable {
         }
         let g = max(-gainRangeDB, min(gainRangeDB, h.gainDB))
         let gainText = String(format: "%@%.0f dB", g > 0 ? "+" : "−", abs(g))
-        let ch = "canal: \(h.channel)"
+        let ch = h.channel.hasPrefix("Canal") || h.channel.hasPrefix("MAIN") ? h.channel : "canal: \(h.channel)"
 
         if h.filter == .highPass {
             guard let r = hpfRangeHz else { return ("Baixe um pouco o LOW (\(ch)); esta mesa não tem filtro de graves.", openEQ) }

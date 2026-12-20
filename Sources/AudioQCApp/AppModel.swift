@@ -28,6 +28,9 @@ struct AppSettings: Codable {
     var setup: String = ""
     /// Mesa de som (perfil de EQ/dinâmica usado nas dicas).
     var mixerID: String = MixerProfile.generic.id
+    /// IP da X32/M32 na rede (leitura pela rede, Fase 1).
+    var x32Host: String = ""
+    var x32AutoConnect = false
 
     init() {}
 
@@ -47,6 +50,8 @@ struct AppSettings: Codable {
         audience = (try? c.decodeIfPresent(Audience.self, forKey: .audience)) ?? d.audience
         setup = (try? c.decodeIfPresent(String.self, forKey: .setup)) ?? d.setup
         mixerID = (try? c.decodeIfPresent(String.self, forKey: .mixerID)) ?? d.mixerID
+        x32Host = (try? c.decodeIfPresent(String.self, forKey: .x32Host)) ?? d.x32Host
+        x32AutoConnect = (try? c.decodeIfPresent(Bool.self, forKey: .x32AutoConnect)) ?? d.x32AutoConnect
     }
 }
 
@@ -85,6 +90,13 @@ final class AppModel: ObservableObject {
     @Published var stemReport: StemReport?
     @Published var stemBusy = false
     @Published var stemStatus: String?
+    /// Mesa X32 conectada pela rede (somente leitura).
+    @Published var x32State: X32State?
+    @Published var x32Status: X32Client.Status = .idle
+    @Published var x32Searching = false
+    @Published var x32Found: [X32Client.Found] = []
+    var x32Client: X32Client?
+    var x32LastUIUpdate = Date.distantPast
     @Published var settings: AppSettings { didSet { persist(); applyLiveSettings() } }
 
     var mixer: MixerProfile { MixerProfile.byID(settings.mixerID) }
@@ -112,6 +124,9 @@ final class AppModel: ObservableObject {
         })
         refreshSources()
         reference = try? MixReference.load(from: Self.referenceURL)
+        if settings.x32AutoConnect && !settings.x32Host.isEmpty {
+            DispatchQueue.main.async { [weak self] in self?.connectX32() }
+        }
     }
 
     static var supportDir: URL {
@@ -249,6 +264,9 @@ final class AppModel: ObservableObject {
             if let st = stemReport, now.timeIntervalSince(st.createdAt) < 600 {
                 findings = (Diagnostics.stemFindings(st, kind: settings.kind, reference: reference) + findings).sorted { $0.severity > $1.severity }
             }
+            if let x = x32State, x.isConnectedRecently {
+                findings = (Diagnostics.mixerFindings(x, kind: settings.kind) + findings).sorted { $0.severity > $1.severity }
+            }
             operatorSummary = Diagnostics.operatorSummary(findings)
             lastFindings = now
         }
@@ -274,6 +292,7 @@ final class AppModel: ObservableObject {
                               audience: settings.audience, setup: settings.setup, reference: reference)
             .withStems(stemReport)
             .withMixer(settings.mixerID == MixerProfile.generic.id ? nil : mixer.name)
+            .withMixerChannels(x32State.flatMap { $0.isConnectedRecently ? $0.reportLines : nil })
     }
 
     /// Copia o pedido completo (instruções + métricas) para colar numa conversa no claude.ai.

@@ -13,6 +13,8 @@
 	<key>LSUIElement</key><true/>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>O AudioQC captura o áudio do sistema ou de um app (ex.: navegador com YouTube) para medir loudness, picos, ruído e espectro. Nada é gravado em disco sem você pedir.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>O AudioQC lê a sua mesa de som (Behringer X32/M32) pela rede local para mostrar o nome, o nível, o EQ e o compressor de cada canal. Ele só lê: nada é alterado na mesa.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>O AudioQC lê a entrada da sua placa de áudio para medir a qualidade da transmissão.</string>
 </dict>
