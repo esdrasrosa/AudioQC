@@ -246,6 +246,43 @@ struct PopoverView: View {
     private var currentTab: Int { tab == -1 ? (model.settings.audience == .operador ? 3 : 0) : tab }
 }
 
+/// Lado direito da janela grande: uma aba por vez, com a altura toda.
+struct SidePanel: View {
+    @EnvironmentObject var model: AppModel
+    @State private var tab = -1
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("", selection: Binding(get: { current }, set: { tab = $0 })) {
+                Text("Operador").tag(0)
+                Text("Referência").tag(1)
+                Text("Técnico").tag(2)
+                Text("Claude").tag(3)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            switch current {
+            case 0:
+                OperatorView(maxStepsHeight: .infinity)
+                Spacer(minLength: 0)
+            case 1:
+                HStack {
+                    Text(model.reference.map { "Comparando com: \($0.name)" } ?? "Sem referência")
+                        .font(.headline).lineLimit(1)
+                    Spacer()
+                    SaveReferenceButton()
+                }
+                ScrollView { ReferenceCompareView().frame(maxWidth: .infinity, alignment: .leading) }
+            case 2:
+                ScrollView { FindingsList(findings: model.findings, limit: 40) }
+            default:
+                AIPanel(maxHeight: .infinity)
+            }
+        }
+    }
+
+    private var current: Int { tab == -1 ? (model.settings.audience == .operador ? 0 : 2) : tab }
+}
+
 struct MainWindowView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
@@ -276,18 +313,9 @@ struct MainWindowView: View {
                 }.padding()
             }
             .frame(minWidth: 460)
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Operador").font(.headline)
-                OperatorView(maxStepsHeight: 240)
-                Divider()
-                Text("Diagnóstico técnico").font(.headline)
-                ScrollView { FindingsList(findings: model.findings, limit: 30) }.frame(maxHeight: 180)
-                Divider()
-                Text("Claude").font(.headline)
-                AIPanel(maxHeight: .infinity)
-            }
-            .padding()
-            .frame(minWidth: 380)
+            SidePanel()
+                .padding()
+            .frame(minWidth: 420, idealWidth: 520)
         }
     }
 }

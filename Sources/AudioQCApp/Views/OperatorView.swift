@@ -78,7 +78,10 @@ struct OperatorView: View {
     private var referenceBar: some View {
         HStack(spacing: 6) {
             Image(systemName: "bookmark")
-            if let r = model.reference {
+            if model.referenceBusy {
+                ProgressView().controlSize(.small)
+                Text(model.referenceStatus ?? "Analisando referência…").lineLimit(1)
+            } else if let r = model.reference {
                 Text("Comparando com: \(r.name)").lineLimit(1)
             } else {
                 Text("Sem live de referência").foregroundStyle(.secondary)
@@ -118,11 +121,13 @@ struct StepRow: View {
     }
 }
 
-/// Salva o som atual como referência ("é assim que deve soar").
+/// Referência: som atual, arquivo de áudio ou link ("é assim que deve soar").
 struct SaveReferenceButton: View {
     @EnvironmentObject var model: AppModel
     @State private var asking = false
+    @State private var askingLink = false
     @State private var name = ""
+    @State private var link = ""
     @State private var message: String?
 
     var body: some View {
@@ -132,11 +137,15 @@ struct SaveReferenceButton: View {
                 asking = true
             }
             .disabled(model.spectrum == nil)
+            Button("Carregar arquivo de áudio…") { model.chooseReferenceFile() }
+            Button("Carregar de um link (YouTube)…") { link = ""; askingLink = true }
             if model.reference != nil {
+                Divider()
                 Button("Remover referência") { model.clearReference() }
             }
         }
         .menuStyle(.borderlessButton).fixedSize()
+        .disabled(model.referenceBusy)
         .alert("Salvar referência", isPresented: $asking) {
             TextField("Nome", text: $name)
             Button("Salvar") { message = model.saveReference(name: name) }
@@ -144,9 +153,76 @@ struct SaveReferenceButton: View {
         } message: {
             Text("Use num trecho em que o som está BOM (pelo menos 30 s tocando). Depois o app compara a live com ele e diz o que está a mais ou a menos (graves, voz, agudos).")
         }
+        .alert("Referência por link", isPresented: $askingLink) {
+            TextField("https://www.youtube.com/watch?v=…", text: $link)
+            Button("Carregar") { model.importReference(link: link) }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Cole o link de uma live ou música que soa como você quer. O app baixa só o áudio (precisa do yt-dlp: brew install yt-dlp) e analisa até 20 minutos.")
+        }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK") { message = nil }
         }
     }
+}
+
+/// Barras "agora × referência" por região, com o que fazer.
+struct ReferenceCompareView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if model.referenceBusy {
+                HStack { ProgressView().controlSize(.small); Text(model.referenceStatus ?? "Analisando…").font(.caption) }
+            } else if let st = model.referenceStatus {
+                Text(st).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(model.referenceReading, id: \.self) { line in
+                Text("• " + line).font(.caption).fixedSize(horizontal: false, vertical: true)
+            }
+            if let ref = model.reference, let s = model.spectrum {
+                if s.ltasSeconds < 15 {
+                    Text("Deixe a live tocar uns 15 s para comparar com '\(ref.name)'.").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Agora × referência").font(.subheadline.bold()).padding(.top, 4)
+                    ForEach(ref.compare(s), id: \.region) { d in row(d) }
+                    Text("Barra para a direita = mais forte que na referência. Até ±3 dB é normal.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func row(_ d: RegionDelta) -> some View {
+        let region = FrequencyRegion.all.first { $0.name == d.region }
+        let v = max(-12, min(12, d.deltaDB))
+        let color: Color = abs(d.deltaDB) < 3 ? .green : abs(d.deltaDB) < 5 ? .orange : .red
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(region?.label ?? d.region).font(.caption).lineLimit(1)
+                Spacer()
+                Text(String(format: "%+.0f dB", d.deltaDB)).font(.caption.monospacedDigit()).foregroundStyle(color)
+            }
+            GeometryReader { g in
+                let mid = g.size.width / 2
+                let w = mid * CGFloat(abs(v) / 12)
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 2).fill(Color.secondary.opacity(0.15))
+                    Rectangle().fill(Color.secondary.opacity(0.5)).frame(width: 1).offset(x: mid)
+                    RoundedRectangle(cornerRadius: 2).fill(color)
+                        .frame(width: max(2, w)).offset(x: v >= 0 ? mid : mid - w)
+                }
+            }
+            .frame(height: 6)
+            if abs(d.deltaDB) >= 3, let region {
+                Text("→ " + (d.deltaDB > 0 ? region.fixTooMuch : region.fixTooLittle).capitalizedFirstLetter)
+                    .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+extension String {
+    var capitalizedFirstLetter: String { prefix(1).uppercased() + dropFirst() }
 }
 #endif

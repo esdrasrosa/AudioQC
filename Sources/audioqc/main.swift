@@ -84,35 +84,11 @@ do { audio = try WAV.read(url: URL(fileURLWithPath: path)) }
 catch { FileHandle.standardError.write("erro: \(error)\n".data(using: .utf8)!); exit(1) }
 
 let chCount = min(2, audio.channels.count)
-let analyzer = AudioAnalyzer(sampleRate: audio.sampleRate, channelCount: chCount)
-let spectrum = SpectrumAnalyzer(sampleRate: audio.sampleRate, fftSize: analyzer.spectrumSize)
-let left = audio.channels[0]
-let right = chCount == 2 ? audio.channels[1] : nil
-let chunk = 1024
-let hop = Int(audio.sampleRate * 0.1)   // uma FFT a cada 100 ms para o LTAS
-var sinceFFT = 0
-var specSnap: SpectrumSnapshot?
-var alerts: [AlertEvent] = []
-var pos = 0
-while pos < left.count {
-    let end = min(left.count, pos + chunk)
-    left[pos..<end].withUnsafeBufferPointer { l in
-        if let right {
-            right[pos..<end].withUnsafeBufferPointer { r in analyzer.process(left: l, right: r) }
-        } else {
-            analyzer.process(left: l, right: nil)
-        }
-    }
-    sinceFFT += end - pos
-    if sinceFFT >= hop && analyzer.elapsedSeconds * audio.sampleRate >= Double(analyzer.spectrumSize) {
-        let (l, r) = analyzer.spectrumInput()
-        specSnap = spectrum.analyze(left: l, right: r, hopSeconds: Double(sinceFFT) / audio.sampleRate)
-        sinceFFT = 0
-    }
-    alerts += analyzer.drainAlerts()
-    pos = end
-}
-
+let offline = OfflineAnalyzer(sampleRate: audio.sampleRate, channelCount: chCount)
+offline.feed(left: audio.channels[0], right: chCount == 2 ? audio.channels[1] : nil)
+let analyzer = offline.analyzer
+let specSnap = offline.spectrumSnapshot
+let alerts = offline.alerts
 let snap = analyzer.snapshot()
 var reference: MixReference?
 if let refPath {

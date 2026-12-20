@@ -39,7 +39,13 @@ A aba **Operador** (padrão) troca números por instruções:
 
 ### Live de referência ("é assim que deve soar")
 
-Num trecho em que o som está bom, use **Referência → Salvar som atual como referência**. A partir daí o app compara o equilíbrio da live com ele, em relação à faixa da voz, e diz por região e instrumento provável:
+A referência pode vir de três lugares (menu **Referência**):
+
+- **Salvar som atual como referência**: um trecho de pelo menos 30 s em que a live está soando bem.
+- **Carregar arquivo de áudio…**: wav, aiff, mp3, m4a/aac, caf ou flac (gravação de uma live boa, música de referência). O app analisa até 20 minutos.
+- **Carregar de um link (YouTube)…**: baixa só o áudio com o `yt-dlp` (instale uma vez com `brew install yt-dlp`). Sem o yt-dlp, toque o vídeo no Chrome, escolha o Chrome como fonte e use *Salvar som atual*.
+
+Ao carregar um arquivo ou link, o app faz uma **leitura** da referência (volume, variação, pico e problemas técnicos que ela tenha, para você não copiar defeito). Na janela grande, a aba **Referência** mostra barras *agora × referência* por região com o que fazer em cada uma. A partir daí o app compara o equilíbrio da live com ele, em relação à faixa da voz, e diz por região e instrumento provável:
 
 > *Graves (baixo e bumbo): 6 dB acima da live de referência → abaixe um pouco o fader do baixo (ou do bumbo) — 2 a 3 dB…*
 

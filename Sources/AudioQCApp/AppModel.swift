@@ -74,6 +74,10 @@ final class AppModel: ObservableObject {
     @Published var operatorSummary: OperatorSummary?
     @Published var reference: MixReference?
     @Published var lastCopied: Date?
+    @Published var referenceBusy = false
+    @Published var referenceStatus: String?
+    /// Leitura do áudio de referência importado (o que ele tem, o que não copiar).
+    @Published var referenceReading: [String] = []
     @Published var settings: AppSettings { didSet { persist(); applyLiveSettings() } }
 
     var target: LoudnessTarget { LoudnessTarget.all.first { $0.name == settings.targetName } ?? .youtube }
@@ -128,6 +132,8 @@ final class AppModel: ObservableObject {
     func clearReference() {
         try? FileManager.default.removeItem(at: Self.referenceURL)
         reference = nil
+        referenceReading = []
+        referenceStatus = nil
     }
 
     private func persist() {
