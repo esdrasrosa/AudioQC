@@ -185,6 +185,7 @@ struct PopoverView: View {
                         .foregroundStyle(model.isRunning ? .red : .accentColor)
                 }
                 .help(model.isRunning ? "Parar" : "Iniciar captura")
+                QuitButton(compact: true)
             }
             .buttonStyle(.borderless)
             Text(model.statusText).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
@@ -295,6 +296,33 @@ struct SidePanel: View {
     private var current: Int { tab == -1 ? (model.settings.audience == .operador ? 0 : 2) : tab }
 }
 
+/// Botão visível para fechar o app (o AudioQC fica na barra de menus, então fechar a janela não o encerra).
+struct QuitButton: View {
+    @EnvironmentObject var model: AppModel
+    var compact: Bool
+    @State private var confirm = false
+
+    var body: some View {
+        Group {
+            if compact {
+                Button { confirm = true } label: { Image(systemName: "power") }
+            } else {
+                Button { confirm = true } label: { Label("Fechar AudioQC", systemImage: "power") }
+            }
+        }
+        .help("Fechar o AudioQC")
+        .confirmationDialog("Fechar o AudioQC?", isPresented: $confirm) {
+            Button("Fechar", role: .destructive) {
+                model.disconnectX32()
+                NSApp.terminate(nil)
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text(model.isRunning ? "A medição para. A live e a mesa não são afetadas." : "A live e a mesa não são afetadas.")
+        }
+    }
+}
+
 struct MainWindowView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
@@ -306,6 +334,7 @@ struct MainWindowView: View {
                         Spacer()
                         Button(model.isRunning ? "Parar" : "Iniciar") { model.toggle() }
                         Button("Zerar") { model.resetMeasurement() }
+                        QuitButton(compact: false)
                     }
                     Text(model.statusText).font(.caption).foregroundStyle(.secondary)
                     MetersSection()
