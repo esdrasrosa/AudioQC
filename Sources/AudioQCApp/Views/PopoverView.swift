@@ -334,6 +334,11 @@ struct MainWindowView: View {
                         Spacer()
                         Button(model.isRunning ? "Parar" : "Iniciar") { model.toggle() }
                         Button("Zerar") { model.resetMeasurement() }
+                        if model.dashboard != nil {
+                            Label("\(model.dashboardViewers)", systemImage: "iphone")
+                                .font(.caption).foregroundStyle(.secondary)
+                                .help("Aparelhos com o painel aberto (Preferências → Celular)")
+                        }
                         QuitButton(compact: false)
                     }
                     Text(model.statusText).font(.caption).foregroundStyle(.secondary)

@@ -37,6 +37,9 @@ struct SettingsView: View {
             }
             .tabItem { Label("Geral", systemImage: "person.2") }
 
+            DashboardSettingsView()
+                .tabItem { Label("Celular", systemImage: "iphone") }
+
             Form {
                 Section("Claude") {
                     Picker("Backend", selection: $model.settings.claude.backend) {

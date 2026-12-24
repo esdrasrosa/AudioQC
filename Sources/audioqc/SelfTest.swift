@@ -1,5 +1,10 @@
 import Foundation
 import AudioQCCore
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 // Autoteste sem XCTest: roda com o Command Line Tools da Apple (sem Xcode).
 // Mesmas verificações de Tests/AudioQCCoreTests (EBU Tech 3341/3342, true peak,
@@ -121,6 +126,7 @@ func runSelfTest() -> Int32 {
     stemChecks()
     mixerChecks()
     x32Checks()
+    dashboardChecks()
 
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("audioqc-selftest.wav")
     let w = sine(440, amp: 1.2, seconds: 0.1)
@@ -292,4 +298,52 @@ private func x32Checks() {
     expectTrue("X32 simulada: dica 'voz' encontra o canal do pastor e do BV", st.channels(for: "voz").map(\.number) == [1, 2])
     Thread.sleep(forTimeInterval: 0.2)
     expectTrue("X32 simulada: nenhuma tentativa de alterar a mesa", sim.writeAttempts.isEmpty)
+}
+
+private func dashboardChecks() {
+    let ok = DashboardServer.route(method: "GET", target: "/?k=abc", key: "abc") { Data() }
+    let no = DashboardServer.route(method: "GET", target: "/api/status?k=errado", key: "abc") { Data() }
+    let post = DashboardServer.route(method: "POST", target: "/api/status?k=abc", key: "abc") { Data() }
+    expectTrue("Painel: página com código, 403 sem código, 405 para POST",
+               ok.status.hasPrefix("200") && no.status.hasPrefix("403") && post.status.hasPrefix("405"))
+    // servidor de verdade numa porta livre
+    let port = UInt16(40000 + Int.random(in: 0..<20000))
+    let srv = DashboardServer(port: port, accessKey: "k1")
+    guard srv.start() == nil else { expectTrue("Painel: servidor abriu a porta", false); return }
+    defer { srv.stop() }
+    var st = DashboardStatus.make(running: true, source: "teste", meter: nil, summary: nil, target: .livestream, mixer: .x32, x32: nil)
+    st.headline = "Teste <b>sem HTML</b>"
+    srv.update(st)
+    let body = httpGet(port: port, path: "/api/status?k=k1")
+    expectTrue("Painel: servidor responde o status em JSON", body.contains("\"headline\"") && body.contains("Teste <b>sem HTML") && body.hasPrefix("HTTP/1.1 200"))
+    expectTrue("Painel: página põe dados só como texto (sem innerHTML)",
+               !DashboardPage.html.contains("innerHTML") && DashboardPage.html.contains("textContent"))
+}
+
+/// GET HTTP mínimo por socket (sem URLSession, que no Linux fica em outro módulo).
+private func httpGet(port: UInt16, path: String) -> String {
+    #if canImport(Glibc)
+    let s = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+    #else
+    let s = socket(AF_INET, SOCK_STREAM, 0)
+    #endif
+    guard s >= 0 else { return "" }
+    defer { close(s) }
+    var tv = timeval(tv_sec: 3, tv_usec: 0)
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+    var a = sockaddr_in()
+    a.sin_family = sa_family_t(AF_INET)
+    a.sin_port = port.bigEndian
+    inet_pton(AF_INET, "127.0.0.1", &a.sin_addr)
+    let c = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+    guard c == 0 else { return "" }
+    let req = Array("GET \(path) HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8)
+    _ = req.withUnsafeBufferPointer { write(s, $0.baseAddress, $0.count) }
+    var out = [UInt8](), buf = [UInt8](repeating: 0, count: 4096)
+    while true {
+        let n = read(s, &buf, buf.count)
+        if n <= 0 { break }
+        out += buf[0..<n]
+    }
+    return String(decoding: out, as: UTF8.self)
 }

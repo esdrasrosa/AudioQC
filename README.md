@@ -79,6 +79,18 @@ Em **Preferências → Geral → Minha mesa**, escolha a mesa. As dicas passam a
 
 O RTA mostra as zonas das bandas da mesa ao fundo e marca com ▲▼ onde subir ou cortar. Os perfis da X32 e da Ui24R foram montados a partir das telas reais e estão **em validação**: se algum nome não bater, use *⋯ → Relatar problema*. Na CLI: `--mesa x32|ui24r|analogica3`.
 
+### Painel no celular (navegador)
+
+Em **Preferências → Celular**, ligue **Painel no celular** e aponte a câmera do celular para o **QR code**. Qualquer celular (iPhone ou Android), tablet ou PC com Windows **na mesma rede** abre o painel no navegador, sem instalar nada:
+
+- semáforo 🟢🟡🔴 com a frase do Operador e o volume agora × alvo;
+- os passos "faça agora", com o ajuste na mesa e o estado atual dos canais citados;
+- os canais da X32 (se conectada), com medidor e redução do compressor.
+
+O painel é **só leitura** (aceita apenas GET; POST e afins recebem 405) e exige o **código de acesso** que vai no QR: quem só está no Wi-Fi da igreja não vê nada sem ele. *Gerar novo código* invalida os links antigos. O AudioQC precisa estar aberto no computador. Se o macOS perguntar se o AudioQC pode aceitar conexões de entrada, clique em **Permitir**.
+
+Para ver como fica sem a mesa nem o app: `swift run -c release audioqc painel arquivo.wav --x32-sim`.
+
 ### Ler a X32/M32 pela rede (somente leitura)
 
 Com o Mac na mesma rede da mesa (cabo na porta **ETHERNET** da X32, ou pelo mesmo roteador do X32-Mix/X32-Edit), abra a janela grande → aba **Mesa** → **Procurar** (ou digite o IP: na mesa, *SETUP → network*). O app passa a mostrar, para cada canal:

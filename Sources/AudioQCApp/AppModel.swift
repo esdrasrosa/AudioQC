@@ -31,6 +31,11 @@ struct AppSettings: Codable {
     /// IP da X32/M32 na rede (leitura pela rede, Fase 1).
     var x32Host: String = ""
     var x32AutoConnect = false
+    /// Painel no celular (página na rede local, só leitura).
+    var dashboardEnabled = false
+    var dashboardPort = 8320
+    /// Código de acesso que vai no link/QR (fica salvo para o QR continuar valendo).
+    var dashboardKey = DashboardServer.newKey()
 
     init() {}
 
@@ -52,6 +57,9 @@ struct AppSettings: Codable {
         mixerID = (try? c.decodeIfPresent(String.self, forKey: .mixerID)) ?? d.mixerID
         x32Host = (try? c.decodeIfPresent(String.self, forKey: .x32Host)) ?? d.x32Host
         x32AutoConnect = (try? c.decodeIfPresent(Bool.self, forKey: .x32AutoConnect)) ?? d.x32AutoConnect
+        dashboardEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .dashboardEnabled)) ?? d.dashboardEnabled
+        dashboardPort = (try? c.decodeIfPresent(Int.self, forKey: .dashboardPort)) ?? d.dashboardPort
+        dashboardKey = (try? c.decodeIfPresent(String.self, forKey: .dashboardKey)) ?? d.dashboardKey
     }
 }
 
@@ -97,6 +105,12 @@ final class AppModel: ObservableObject {
     @Published var x32Found: [X32Client.Found] = []
     var x32Client: X32Client?
     var x32LastUIUpdate = Date.distantPast
+    /// Painel no celular.
+    var dashboard: DashboardServer?
+    var dashboardTimer: Timer?
+    @Published var dashboardURLs: [String] = []
+    @Published var dashboardViewers = 0
+    @Published var dashboardError: String?
     @Published var settings: AppSettings { didSet { persist(); applyLiveSettings() } }
 
     var mixer: MixerProfile { MixerProfile.byID(settings.mixerID) }
@@ -124,6 +138,9 @@ final class AppModel: ObservableObject {
         })
         refreshSources()
         reference = try? MixReference.load(from: Self.referenceURL)
+        if settings.dashboardEnabled {
+            DispatchQueue.main.async { [weak self] in self?.startDashboard() }
+        }
         if settings.x32AutoConnect && !settings.x32Host.isEmpty {
             DispatchQueue.main.async { [weak self] in self?.connectX32() }
         }
