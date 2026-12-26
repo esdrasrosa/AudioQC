@@ -120,6 +120,8 @@ final class AppModel: ObservableObject {
     @Published var dashboardURLs: [String] = []
     @Published var dashboardViewers = 0
     @Published var dashboardError: String?
+    /// Aba do lado direito da janela grande (a janelinha pode escolher ao abrir).
+    @Published var sidePanelTab: Int?
     @Published var settings: AppSettings { didSet { persist(); applyLiveSettings() } }
 
     var mixer: MixerProfile { MixerProfile.byID(settings.mixerID) }

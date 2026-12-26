@@ -75,10 +75,11 @@ public struct AnalysisReport: Codable, Sendable {
             }
             tonalBalance = s.tonalBalance
             effectiveBandwidthHz = s.effectiveBandwidthHz
-            bandwidthIsBrickwall = s.bandwidthIsBrickwall
+            bandwidthIsBrickwall = s.bandwidthIsBrickwall && s.effectiveBandwidthHz < 19_000
             noiseSeconds = s.noiseSeconds
             hum = s.hum
-            resonances = s.resonances
+            // em música, picos estreitos são as notas tocadas, não ressonância/microfonia
+            resonances = kind == .music ? nil : s.resonances
             ltasSeconds = s.ltasSeconds
         }
         // 1 ponto por segundo nos últimos 30 s
@@ -137,7 +138,8 @@ public enum PromptBuilder {
     250–500 Hz corpo de violão/teclado/voz (embolado); 500 Hz–2 kHz voz e miolo dos instrumentos; \
     2–4 kHz clareza da voz, guitarra, caixa (ardido); 4–6 kHz consoantes da voz; 6–20 kHz pratos, chimbal, 'S'.
     - referenceDeltasDB: diferença de cada região contra uma live de referência que soou bem (positivo = mais forte agora).
-    - noiseFloorDBFS = percentil 5 do RMS de 50 ms. correlation: +1 mono, <0 fase invertida.
+    - noiseFloorDBFS = percentil 5 do RMS de 50 ms (em MÚSICA contínua isso mede os trechos mais baixos da música, \
+    não ruído; idem signalToNoiseDB e bands[].noise). correlation: +1 mono, <0 fase invertida.
     - effectiveBandwidthHz + bandwidthIsBrickwall=true: degrau de codec/baixo bitrate.
     - localFindings vêm de regras determinísticas; confirme, refine ou conteste com base nos números.
     - setup: equipamento e instrumentos/canais da live — use para nomear canais concretos.

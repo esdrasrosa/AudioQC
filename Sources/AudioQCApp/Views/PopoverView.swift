@@ -217,12 +217,23 @@ struct PopoverView: View {
                     }.font(.caption2).foregroundStyle(.secondary)
                 }
             case 1:
-                ScrollView { FindingsList(findings: model.findings, limit: 12) }.frame(maxHeight: 220)
+                ScrollView { FindingsList(findings: model.findings, limit: 12).frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(height: 260)
             case 4:
-                ScrollView { InstrumentsView() }.frame(maxHeight: 260)
+                ScrollView { InstrumentsView().frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(height: 300)
             default:
                 AIPanel()
             }
+            Button {
+                // abre a mesma aba na janela grande
+                model.sidePanelTab = [3: 0, 0: 0, 4: 4, 1: 2, 2: 3][currentTab] ?? 0
+                openWindow(id: "main")
+                NSApp.activate(ignoringOtherApps: true)
+            } label: {
+                Label("Abrir na janela grande", systemImage: "arrow.up.left.and.arrow.down.right")
+            }
+            .buttonStyle(.link).font(.caption)
 
             Divider()
             HStack {
@@ -259,11 +270,10 @@ struct PopoverView: View {
 /// Lado direito da janela grande: uma aba por vez, com a altura toda.
 struct SidePanel: View {
     @EnvironmentObject var model: AppModel
-    @State private var tab = -1
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("", selection: Binding(get: { current }, set: { tab = $0 })) {
+            Picker("", selection: Binding(get: { current }, set: { model.sidePanelTab = $0 })) {
                 Text("Operador").tag(0)
                 Text("Referência").tag(1)
                 Text("Instrumentos").tag(4)
@@ -297,7 +307,7 @@ struct SidePanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var current: Int { tab == -1 ? (model.settings.audience == .operador ? 0 : 2) : tab }
+    private var current: Int { model.sidePanelTab ?? (model.settings.audience == .operador ? 0 : 2) }
 }
 
 /// Abre a tela do painel no celular (QR code); mostra quantos aparelhos estão vendo.
@@ -320,25 +330,32 @@ struct CelularButton: View {
 struct QuitButton: View {
     @EnvironmentObject var model: AppModel
     var compact: Bool
-    @State private var confirm = false
 
     var body: some View {
         Group {
             if compact {
-                Button { confirm = true } label: { Image(systemName: "power") }
+                Button { confirmQuit() } label: { Image(systemName: "power") }
             } else {
-                Button { confirm = true } label: { Label("Fechar AudioQC", systemImage: "power") }
+                Button { confirmQuit() } label: { Label("Fechar AudioQC", systemImage: "power") }
             }
         }
         .help("Fechar o AudioQC")
-        .confirmationDialog("Fechar o AudioQC?", isPresented: $confirm) {
-            Button("Fechar", role: .destructive) {
-                model.disconnectX32()
-                NSApp.terminate(nil)
-            }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text(model.isRunning ? "A medição para. A live e a mesa não são afetadas." : "A live e a mesa não são afetadas.")
+    }
+
+    /// Alerta nativo: funciona também dentro da janelinha da barra de menus.
+    private func confirmQuit() {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Fechar o AudioQC?"
+        a.informativeText = model.isRunning ? "A medição para. A live e a mesa não são afetadas." : "A live e a mesa não são afetadas."
+        a.addButton(withTitle: "Fechar")
+        a.addButton(withTitle: "Cancelar")
+        a.alertStyle = .warning
+        if a.runModal() == .alertFirstButtonReturn {
+            model.disconnectX32()
+            model.stopDashboard()
+            if model.isRunning { model.stop() }
+            NSApp.terminate(nil)
         }
     }
 }
@@ -355,6 +372,10 @@ struct MainWindowView: View {
                         Button(model.isRunning ? "Parar" : "Iniciar") { model.toggle() }
                         Button("Zerar") { model.resetMeasurement() }
                         CelularButton()
+                        Button { NSApp.keyWindow?.toggleFullScreen(nil) } label: {
+                            Label("Tela cheia", systemImage: "arrow.up.left.and.arrow.down.right")
+                        }
+                        .help("Liga/desliga a tela cheia (também: ⌃⌘F)")
                         HelpButton(compact: false)
                         QuitButton(compact: false)
                     }

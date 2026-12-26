@@ -107,6 +107,8 @@ public final class AudioAnalyzer {
     private var negCorrRun = 0.0
     private var lastAlert: [AlertKind: Double] = [:]
     private var lastClipEvents = 0
+    private var imbalanceRun = 0.0
+    private var imbalanceSign = 0.0
     public private(set) var pendingAlerts: [AlertEvent] = []
 
     // buffers circulares de áudio: espectro (FFT) e exportação (WAV)
@@ -235,8 +237,17 @@ public final class AudioAnalyzer {
             emit(.dcOffset, t, String(format: "DC offset de %.1f%% FS", dcMax * 100), ai: false)
         }
         // desequilíbrio
-        if channelCount == 2 && hasSignal && t > 5 && abs(levels.balanceDB) > 3 && abs(levels.balanceDB) < 100 {
-            emit(.channelImbalance, t, String(format: "Balanço L/R %+.1f dB", levels.balanceDB), ai: false)
+        // (o estéreo da música alterna L/R o tempo todo; só avisa se o MESMO lado ficar mais alto por 10 s)
+        let b = levels.balanceDB
+        if channelCount == 2 && hasSignal && abs(b) > 3 && abs(b) < 100 {
+            let sgn: Double = b > 0 ? 1 : -1
+            imbalanceRun = sgn == imbalanceSign ? imbalanceRun + dt : dt
+            imbalanceSign = sgn
+        } else {
+            imbalanceRun = 0
+        }
+        if t > 5 && imbalanceRun >= 10 && imbalanceRun < 10 + dt * 1.5 {
+            emit(.channelImbalance, t, String(format: "Balanço L/R %+.1f dB há 10 s (%@ mais alto)", b, b > 0 ? "esquerdo" : "direito"), ai: false)
         }
     }
 

@@ -124,6 +124,7 @@ func runSelfTest() -> Int32 {
                sum.status == .warning && (sum.steps.first?.problem.contains("BAIXO") ?? false) && (sum.steps.first?.text.contains("MASTER") ?? false))
 
     stemChecks()
+    balanceAlertChecks()
     mixerChecks()
     x32Checks()
     dashboardChecks()
@@ -382,4 +383,21 @@ private func httpGet(port: UInt16, path: String) -> String {
         out += buf[0..<n]
     }
     return String(decoding: out, as: UTF8.self)
+}
+
+private func balanceAlertChecks() {
+    func alerts(_ gainL: (Double) -> Double, seconds: Double = 20) -> Int {
+        let fs = 48_000.0, n = Int(fs * seconds)
+        var l = [Float](repeating: 0, count: n), r = l
+        for i in 0..<n {
+            let t = Double(i) / fs
+            let x = 0.2 * sin(2 * .pi * 300 * t)
+            l[i] = Float(x * pow(10, gainL(t) / 20)); r[i] = Float(x)
+        }
+        let a = run(l, r)
+        return a.drainAlerts().filter { $0.kind == .channelImbalance }.count
+    }
+    expectTrue("L/R: estéreo que alterna de lado a cada 2 s não dispara alerta",
+               alerts({ t in Int(t / 2) % 2 == 0 ? 5 : -5 }) == 0)
+    expectTrue("L/R: esquerdo 5 dB mais alto o tempo todo dispara alerta", alerts({ _ in 5 }) >= 1)
 }
