@@ -368,6 +368,19 @@ private func dashboardChecks() {
     srv.update(st)
     let body = httpGet(port: port, path: "/api/status?k=k1")
     expectTrue("Painel: servidor responde o status em JSON", body.contains("\"headline\"") && body.contains("Teste <b>sem HTML") && body.hasPrefix("HTTP/1.1 200"))
+    // telas completas: RTA, achados, histórico e setas de EQ vão no JSON
+    let tone = sine(1000, amp: 0.3, seconds: 12)
+    let ta = run(tone, tone)
+    let sp = SpectrumAnalyzer(sampleRate: 48_000)
+    let (sl, sr) = ta.spectrumInput()
+    let snapS = sp.analyze(left: sl, right: sr, hopSeconds: 0.1)
+    let fnd = [Finding(severity: .info, category: "Tonalidade", title: "teste", detail: "", suggestion: "",
+                       eq: EQHint(.peak, 280, gain: -3, q: 1.4, channel: "voz"))]
+    let det = DashboardDetail.make(meter: ta.snapshot(), spectrum: snapS, findings: fnd, reference: nil, stems: nil,
+                                   history: ta.history, alerts: [], mixer: .x32, linker: nil)
+    expectTrue("Interface web: RTA com 1/3 de oitava, seta 'Low Mid (2)' e histórico",
+               det.rta.count == det.bandsHz.count && det.bandsHz.count >= 28 && det.hints.first?.band == "Low Mid (2)"
+               && det.hints.first?.kind == "cut" && !det.history.isEmpty && det.zones.count == 4)
     expectTrue("Painel: página põe dados só como texto (sem innerHTML)",
                !DashboardPage.html.contains("innerHTML") && DashboardPage.html.contains("textContent"))
 }

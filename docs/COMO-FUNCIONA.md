@@ -96,6 +96,8 @@ Clique no botão 📱 Celular da janela grande (ou ⋯ → Painel no celular), l
 
 Qualquer celular, tablet ou PC na mesma rede vê o semáforo, o volume, o que fazer e os canais da mesa, sem instalar nada.
 
+No computador (ou tablet), as abas RTA, Técnico, Referência e Instrumentos mostram as mesmas telas do app: o RTA com as setas ▲▼ e as bandas da mesa, todas as medições e achados, a comparação com a referência e os instrumentos.
+
 Aba Problemas: só os canais da mesa com anomalia, em letra grande, com há quanto tempo está acontecendo. Um problema grave novo pisca (e vibra no Android). Bom para deixar um celular ao lado de quem toca e avisar o time pelo talkback. Em 'O QR abre em', escolha Problemas para o celular já abrir nela.
 
 Para o celular não apagar a tela, ajuste o bloqueio automático para 'Nunca' enquanto monitora (e deixe carregando).

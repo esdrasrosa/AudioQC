@@ -48,8 +48,10 @@ extension AppModel {
 
     func publishDashboard() {
         guard let d = dashboard else { return }
+        let detail = DashboardDetail.make(meter: meter, spectrum: spectrum, findings: findings, reference: reference,
+                                          stems: stemReport, history: history, alerts: alerts, mixer: mixer, linker: channelLinker)
         d.update(DashboardStatus.make(running: isRunning, source: sourceLabel, meter: meter, summary: operatorSummary,
-                                      target: target, mixer: mixer, x32: x32State))
+                                      target: target, mixer: mixer, x32: x32State).with(detail: detail))
         let v = d.activeViewers
         if v != dashboardViewers { dashboardViewers = v }
         let urls = d.urls()

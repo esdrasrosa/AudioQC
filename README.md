@@ -113,6 +113,7 @@ Clique no botão **📱 Celular** da janela grande (ou **⋯ → Painel no celul
 - semáforo 🟢🟡🔴 com a frase do Operador e o volume agora × alvo;
 - os passos "faça agora", com o ajuste na mesa e o estado atual dos canais citados;
 - os canais da X32 (se conectada), com medidor e redução do compressor.
+- no computador (tela larga), as abas **RTA** (com as setas ▲▼ e as bandas da mesa), **Técnico** (todas as medições e achados), **Referência** e **Instrumentos**: a mesma interface serve para Mac, Windows, celular e tablet;
 - aba **Problemas**: só os canais com anomalia, em letra grande, com "há quanto tempo" (pisca quando aparece um problema grave novo). Ideal para um celular ao lado do baterista ou de quem coordena a música, que avisa o time pelo talkback.
 
 O painel é **só leitura** (aceita apenas GET; POST e afins recebem 405) e exige o **código de acesso** que vai no QR: quem só está no Wi-Fi da igreja não vê nada sem ele. *Gerar novo código* invalida os links antigos. O AudioQC precisa estar aberto no computador. Se o macOS perguntar se o AudioQC pode aceitar conexões de entrada, clique em **Permitir**.

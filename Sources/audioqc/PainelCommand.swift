@@ -41,6 +41,9 @@ func runPainelCommand(_ args: [String]) -> Int32 {
     let chCount = min(2, audio.channels.count)
     let left = audio.channels[0], right = chCount == 2 ? audio.channels[1] : nil
     var round = 0
+    var alertLog: [AlertEvent] = []
+    // referência opcional para a aba Referência (--ref ref.json)
+    let reference = opt("--ref").flatMap { try? MixReference.load(from: URL(fileURLWithPath: $0)) }
     while true {
         // toca o arquivo em tempo real, em loop
         let analyzer = AudioAnalyzer(sampleRate: audio.sampleRate, channelCount: chCount)
@@ -59,18 +62,22 @@ func runPainelCommand(_ args: [String]) -> Int32 {
                 let (sl, sr) = analyzer.spectrumInput()
                 specSnap = spec.analyze(left: sl, right: sr, hopSeconds: 0.1)
             }
-            _ = analyzer.drainAlerts()
+            alertLog += analyzer.drainAlerts()
+            if alertLog.count > 50 { alertLog.removeFirst(alertLog.count - 50) }
             pos = end
             if Date().timeIntervalSince(lastPublish) >= 0.5 {
                 let snap = analyzer.snapshot()
                 let xs = x32?.state
-                var findings = Diagnostics.evaluate(meter: snap, spectrum: specSnap, target: target, kind: kind, live: true)
+                var findings = Diagnostics.evaluate(meter: snap, spectrum: specSnap, target: target, kind: kind, live: true, reference: reference)
                 if let xs, xs.isConnectedRecently {
                     findings = (Diagnostics.mixerFindings(xs, kind: kind) + findings).sorted { $0.severity > $1.severity }
                 }
                 let summary = Diagnostics.operatorSummary(findings)
+                let detail = DashboardDetail.make(meter: snap, spectrum: specSnap, findings: findings, reference: reference,
+                                                  stems: nil, history: analyzer.history, alerts: alertLog, mixer: mixer,
+                                                  linker: xs.map { ChannelLinker(map: ChannelMap(), mixer: $0) })
                 server.update(DashboardStatus.make(running: true, source: "demo: \((args[1] as NSString).lastPathComponent)",
-                                                   meter: snap, summary: summary, target: target, mixer: mixer, x32: xs))
+                                                   meter: snap, summary: summary, target: target, mixer: mixer, x32: xs).with(detail: detail))
                 lastPublish = Date()
             }
             Thread.sleep(forTimeInterval: 0.1)

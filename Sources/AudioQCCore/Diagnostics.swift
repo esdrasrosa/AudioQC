@@ -27,6 +27,14 @@ public struct Finding: Codable, Sendable, Identifiable {
     public var eq: EQHint? = nil
     /// Ajuste de dinâmica sugerido (compressor, limitador, gate, de-esser).
     public var dyn: DynHint? = nil
+
+    public init(severity: Severity, category: String, title: String, detail: String, suggestion: String,
+                operatorTitle: String? = nil, operatorAction: String? = nil, operatorCheck: String? = nil,
+                eq: EQHint? = nil, dyn: DynHint? = nil) {
+        self.severity = severity; self.category = category; self.title = title; self.detail = detail
+        self.suggestion = suggestion; self.operatorTitle = operatorTitle; self.operatorAction = operatorAction
+        self.operatorCheck = operatorCheck; self.eq = eq; self.dyn = dyn
+    }
 }
 
 /// Resumo para quem opera a live: um semáforo, uma frase e poucos passos.

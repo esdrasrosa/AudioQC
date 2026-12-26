@@ -62,6 +62,8 @@ public struct DashboardStatus: Codable, Sendable {
     public var mainSummary: String?
     public var selectedChannel: Int?
     public var issues: [Issue] = []
+    /// Telas completas da interface web (RTA, Técnico, Referência, Instrumentos). Opcional.
+    public var detail: DashboardDetail? = nil
 
     static func finite(_ v: Double?) -> Double? {
         guard let v, v.isFinite, v > -200 else { return nil }
