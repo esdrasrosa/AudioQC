@@ -10,6 +10,19 @@ public struct DashboardStatus: Codable, Sendable {
         /// Ajustes na mesa ("X32: Low Mid (2): Freq ~280 Hz…") e estado atual dos canais citados.
         public var mixer: [String]
     }
+    /// Canal da mesa com problema (aba "Problemas" do celular: para ler de longe e agir/avisar pelo talkback).
+    public struct Issue: Codable, Sendable {
+        public var id: String
+        public var severity: String        // "warning" | "critical"
+        public var channel: String         // "Canal 4 'BAIXO'"
+        public var emoji: String
+        public var title: String
+        public var action: String
+        public var mixer: String?          // ajuste no vocabulário da mesa
+        /// Há quanto tempo o problema aparece (preenchido pelo app).
+        public var sinceSeconds: Double?
+    }
+
     public struct Channel: Codable, Sendable {
         public var number: Int
         public var name: String
@@ -46,6 +59,7 @@ public struct DashboardStatus: Codable, Sendable {
     public var channels: [Channel]
     public var mainSummary: String?
     public var selectedChannel: Int?
+    public var issues: [Issue] = []
 
     static func finite(_ v: Double?) -> Double? {
         guard let v, v.isFinite, v > -200 else { return nil }
@@ -99,7 +113,25 @@ public struct DashboardStatus: Codable, Sendable {
             lraLU: finite(meter?.loudnessRangeLU),
             steps: running ? steps : [], fine: running ? (summary?.fine ?? []) : [],
             mixerName: mixer.id == MixerProfile.generic.id ? nil : mixer.name,
-            mixerConnected: x != nil, channels: channels, mainSummary: x?.main.summary, selectedChannel: x?.selectedChannel)
+            mixerConnected: x != nil, channels: channels, mainSummary: x?.main.summary, selectedChannel: x?.selectedChannel,
+            issues: x.map { issues($0, mixer: mixer) } ?? [])
+    }
+
+    /// Problemas por canal (só os importantes: aviso e crítico), do mais grave para o menos.
+    public static func issues(_ x: X32State, mixer: MixerProfile) -> [Issue] {
+        var out: [Issue] = []
+        for c in x.channels + [x.main] where c.number == 0 || !c.name.isEmpty || !c.muted {
+            if c.number > 0 && c.muted { continue }
+            for t in ChannelAdvisor.tips(c, in: x) where t.severity >= .warning {
+                var m: String?
+                if let eq = t.eq { m = "\(mixer.shortName): \(mixer.setting(eq).what)" }
+                if let d = t.dyn { m = "\(mixer.shortName): \(mixer.setting(d).what)" }
+                out.append(Issue(id: "\(c.number)|\(t.title)", severity: t.severity.rawValue, channel: c.label,
+                                 emoji: c.number == 0 ? "🔊" : x.role(of: c)?.emoji ?? "🎚",
+                                 title: t.title, action: t.detail, mixer: m, sinceSeconds: nil))
+            }
+        }
+        return out.sorted { ($0.severity == "critical" ? 0 : 1, $0.id) < ($1.severity == "critical" ? 0 : 1, $1.id) }
     }
 
     public func json() -> Data {

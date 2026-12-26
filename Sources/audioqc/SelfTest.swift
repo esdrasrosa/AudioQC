@@ -330,6 +330,11 @@ private func x32Checks() {
     let linked = Diagnostics.stemFindings(bassUp, kind: .music, reference: refMap, linker: linker)
     expectTrue("DE/PARA: 'Baixo 6 dB acima' → 'Abaixe o fader do Canal 4 'BAIXO''",
                linked.contains { ($0.operatorAction ?? "").hasPrefix("Abaixe o fader do Canal 4 'BAIXO'") })
+    let issues = DashboardStatus.issues(st, mixer: .x32)
+    expectTrue("Painel 'Problemas': baixo crítico primeiro, BV comprimido e master sem limitador",
+               issues.first?.channel == "Canal 4 'BAIXO'" && issues.first?.severity == "critical"
+               && issues.contains { $0.channel == "Canal 2 'BV 1'" } && issues.contains { $0.channel == "MAIN LR" }
+               && !issues.contains { $0.severity == "info" })
     map = ChannelMap()
     expectTrue("Resumo do canal: EQ, compressor e gate", ChannelAdvisor.details(st.channels[1]).contains { $0.hasPrefix("Compressor: ligado") }
                && ChannelAdvisor.details(st.channels[1]).contains { $0.hasPrefix("Gate:") })

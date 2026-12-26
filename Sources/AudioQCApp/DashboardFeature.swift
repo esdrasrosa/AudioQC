@@ -74,6 +74,8 @@ func qrImage(_ text: String, size: CGFloat = 180) -> NSImage? {
 struct DashboardSettingsView: View {
     @EnvironmentObject var model: AppModel
     @State private var copied = false
+    /// Aba em que o painel abre no celular ("" = resumo, "#problemas" = só os canais com problema).
+    @State private var openTab = ""
 
     var body: some View {
         Form {
@@ -90,7 +92,16 @@ struct DashboardSettingsView: View {
             }
             if model.dashboard != nil {
                 Section("Abrir no celular") {
-                    if let url = model.dashboardURLs.first {
+                    Picker("O QR abre em", selection: $openTab) {
+                        Text("Resumo").tag("")
+                        Text("Problemas da mesa").tag("#problemas")
+                        Text("Canais").tag("#canais")
+                    }
+                    .pickerStyle(.segmented)
+                    Text("'Problemas da mesa' mostra só os canais com anomalia, em letra grande: bom para deixar um celular do lado de quem toca e avisar o time pelo talkback.")
+                        .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if let base = model.dashboardURLs.first {
+                        let url = base + openTab
                         HStack(alignment: .top, spacing: 16) {
                             if let img = qrImage(url) {
                                 Image(nsImage: img).interpolation(.none).resizable().frame(width: 170, height: 170)

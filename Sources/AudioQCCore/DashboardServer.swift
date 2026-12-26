@@ -15,6 +15,8 @@ public final class DashboardServer: @unchecked Sendable {
     private var running = false
     private var statusJSON = Data("{}".utf8)
     private var viewers: [String: Date] = [:]
+    /// Quando cada problema de canal apareceu (para mostrar "há 2 min").
+    private var issueFirstSeen: [String: Date] = [:]
     private let queue = DispatchQueue(label: "painel.http", attributes: .concurrent)
 
     public init(port: UInt16 = 8320, accessKey: String = DashboardServer.newKey()) {
@@ -32,7 +34,18 @@ public final class DashboardServer: @unchecked Sendable {
 
     /// Atualize com o JSON mais recente (o servidor nunca chama o app; só lê este valor).
     public func update(_ status: DashboardStatus) {
-        let d = status.json()
+        var st = status
+        let now = st.updatedAt
+        lock.lock()
+        let ids = Set(st.issues.map(\.id))
+        issueFirstSeen = issueFirstSeen.filter { ids.contains($0.key) }
+        for i in st.issues.indices {
+            let first = issueFirstSeen[st.issues[i].id] ?? now
+            issueFirstSeen[st.issues[i].id] = first
+            st.issues[i].sinceSeconds = max(0, now.timeIntervalSince(first)).rounded()
+        }
+        lock.unlock()
+        let d = st.json()
         lock.lock(); statusJSON = d; lock.unlock()
     }
 

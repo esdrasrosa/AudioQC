@@ -57,16 +57,40 @@ public enum DashboardPage {
       #offline{display:none;background:var(--crit);color:#fff;border-radius:10px;padding:10px;font-weight:700;text-align:center}
       footer{color:var(--dim);font-size:.8rem;text-align:center}
       .ok{background:var(--ok)}.info{background:var(--ok)}.warning{background:var(--warn)}.critical{background:var(--crit)}
+      #tabs{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--bg);padding:4px 0}
+      #tabs button{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 4px;font:600 .95rem system-ui;cursor:pointer}
+      #tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+      .cnt{display:inline-block;min-width:1.4em;border-radius:9px;padding:0 5px;margin-left:4px;font-size:.8rem;background:var(--line)}
+      .cnt.crit{background:var(--crit);color:#fff}.cnt.warn{background:var(--warn);color:#000}
+      .issue{border-left:8px solid var(--warn);background:var(--card);border-radius:12px;padding:14px;display:grid;gap:6px;margin-bottom:10px}
+      .issue.critical{border-left-color:var(--crit)}
+      .issue .ich{font-size:1.45rem;font-weight:800}
+      .issue .it{font-size:1.2rem;font-weight:700}
+      .issue.critical .it{color:var(--crit)}.issue.warning .it{color:var(--warn)}
+      .issue .ia{font-size:1.05rem}
+      .issue .im{background:#0a84ff1f;border-radius:8px;padding:6px 8px;font-size:.95rem}
+      .issue .is{color:var(--dim);font-size:.85rem}
+      .allok{text-align:center;padding:28px 10px;font-size:1.3rem;font-weight:700;color:var(--ok)}
+      .flash{animation:flash 1s ease-in-out 4}
+      @keyframes flash{50%{background:#ff453a55}}
+      [data-tab]{display:none}
+      [hidden]{display:none!important}
+      body[data-on="resumo"] [data-tab~="resumo"],body[data-on="problemas"] [data-tab~="problemas"],body[data-on="canais"] [data-tab~="canais"]{display:block}
       @media (max-width:420px){.row{grid-template-columns:repeat(3,1fr)}.hide-s{display:none}}
     </style>
     </head>
-    <body>
+    <body data-on="resumo">
     <main>
       <div id="offline">Sem conexão com o computador do AudioQC</div>
-      <section class="card">
+      <nav id="tabs">
+        <button data-t="resumo">Resumo</button>
+        <button data-t="problemas">Problemas<span class="cnt" id="nIss">0</span></button>
+        <button data-t="canais">Canais</button>
+      </nav>
+      <section class="card" data-tab="resumo problemas canais">
         <div id="status"><div id="dot"></div><div><div id="headline">Conectando…</div><div id="volume"></div></div></div>
       </section>
-      <section class="card">
+      <section class="card" data-tab="resumo">
         <div class="row">
           <div><div class="k">Agora (S)</div><div class="v" id="s">—</div></div>
           <div><div class="k">Alvo</div><div class="v" id="t">—</div></div>
@@ -76,8 +100,9 @@ public enum DashboardPage {
         </div>
         <div class="bar" id="vbar"><i id="vfill"></i><b id="vtarget"></b></div>
       </section>
-      <section class="card" id="stepsCard" hidden><h2>Faça agora</h2><ol id="steps"></ol><div class="now" id="fine"></div></section>
-      <section class="card" id="mixCard" hidden><h2 id="mixTitle">Mesa</h2><div id="channels"></div><div class="now" id="main"></div></section>
+      <section id="issuesBox" data-tab="problemas"></section>
+      <section class="card" id="stepsCard" data-tab="resumo" hidden><h2>Faça agora</h2><ol id="steps"></ol><div class="now" id="fine"></div></section>
+      <section class="card" id="mixCard" data-tab="canais" hidden><h2 id="mixTitle">Mesa</h2><div id="channels"></div><div class="now" id="main"></div></section>
       <footer id="foot">AudioQC · painel só de leitura</footer>
     </main>
     <script>
@@ -88,6 +113,21 @@ public enum DashboardPage {
     const fmt = v => (v == null ? "—" : (Math.round(v * 10) / 10).toFixed(1).replace("-", "−"));
     const color = s => ({ok:"var(--ok)",info:"var(--ok)",warning:"var(--warn)",critical:"var(--crit)"})[s] || "var(--dim)";
     let lastOk = 0;
+    // abas: #resumo, #problemas, #canais (dá para salvar o link já na aba certa)
+    const tabs = ["resumo", "problemas", "canais"];
+    function setTab(t) {
+      if (!tabs.includes(t)) t = "resumo";
+      document.body.dataset.on = t;
+      for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.t === t);
+      try { localStorage.setItem("aqc-tab", t); } catch (e) {}
+      if (location.hash !== "#" + t) history.replaceState(null, "", location.pathname + location.search + "#" + t);
+    }
+    for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => setTab(b.dataset.t);
+    setTab(location.hash.slice(1) || (() => { try { return localStorage.getItem("aqc-tab"); } catch (e) { return null; } })() || "resumo");
+    window.addEventListener("hashchange", () => setTab(location.hash.slice(1)));
+    const seenIssues = new Set();
+    let firstIssues = true;
+    const ago = s => s == null ? "" : s < 60 ? "há " + Math.round(s) + " s" : "há " + Math.round(s / 60) + " min";
     const open = new Set();      // canais com o resumo aberto (toque)
     let lastSel = null;
 
@@ -159,6 +199,36 @@ public enum DashboardPage {
         box.append(row);
       }
       $("main").textContent = d.mainSummary ? "MAIN LR: " + d.mainSummary : "";
+
+      // aba Problemas: só canais com anomalia, letra grande (para ler de longe)
+      const iss = d.issues || [];
+      const nCrit = iss.filter(i => i.severity === "critical").length;
+      const cnt = $("nIss");
+      cnt.textContent = String(iss.length);
+      cnt.className = "cnt" + (nCrit ? " crit" : iss.length ? " warn" : "");
+      const ib = $("issuesBox"); ib.replaceChildren();
+      if (!d.mixerConnected) {
+        ib.append(el("div", "card now", "A mesa não está conectada no AudioQC (aba Mesa no computador)."));
+      } else if (iss.length === 0) {
+        ib.append(el("div", "card allok", "✓ Nenhum canal com problema"));
+      }
+      let newCritical = false;
+      for (const i of iss) {
+        const card = el("div", "issue " + i.severity);
+        card.append(el("div", "ich", i.emoji + " " + i.channel));
+        card.append(el("div", "it", i.title));
+        card.append(el("div", "ia", i.action));
+        if (i.mixer) card.append(el("div", "im", i.mixer));
+        card.append(el("div", "is", (i.severity === "critical" ? "Crítico" : "Atenção") + " · " + ago(i.sinceSeconds)));
+        if (!seenIssues.has(i.id)) {
+          seenIssues.add(i.id);
+          if (!firstIssues) { card.classList.add("flash"); if (i.severity === "critical") newCritical = true; }
+        }
+        ib.append(card);
+      }
+      for (const id of [...seenIssues]) if (!iss.some(i => i.id === id)) seenIssues.delete(id);
+      if (newCritical && navigator.vibrate) navigator.vibrate([250, 120, 250]);
+      firstIssues = false;
       $("foot").textContent = "AudioQC · " + (d.source || "") + " · painel só de leitura";
     }
 
