@@ -17,6 +17,8 @@ jobs:
         run: swift --version
       - name: Autoteste do motor de medição
         run: swift run -c release audioqc selftest
+      - name: Guia igual à ajuda do app
+        run: swift run -c release audioqc ajuda | diff - docs/COMO-FUNCIONA.md
       - name: Testes (XCTest)
         run: swift test -c release
       - name: App universal (Intel + Apple Silicon)

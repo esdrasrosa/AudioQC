@@ -1,7 +1,33 @@
 # AudioQC
 
-Medidor de qualidade de transmissão para macOS (barra de menus) + CLI.
-Captura o áudio **do sistema, de um app (ex.: navegador com YouTube) ou de uma placa**, mede tudo localmente em tempo real e chama o **Claude** só para o diagnóstico em linguagem natural.
+**O técnico de som que fica de olho na live por você.** O AudioQC mede o áudio da transmissão em tempo real no Mac e diz, em português simples, o que mexer na mesa: *"Som BAIXO, suba o master 3 dB"*, *"Canal 4 'BAIXO' estourando no ganho"*, *"Voz embolada: Low Mid −3 dB em 280 Hz"*.
+
+Feito para **lives de igrejas e eventos**, onde quem cuida da transmissão nem sempre é técnico de som.
+
+[![CI](https://github.com/esdrasrosa/AudioQC/actions/workflows/ci.yml/badge.svg)](https://github.com/esdrasrosa/AudioQC/actions/workflows/ci.yml)
+![macOS 14.2+](https://img.shields.io/badge/macOS-14.2%2B-blue)
+![Intel e Apple Silicon](https://img.shields.io/badge/Intel%20%2B%20Apple%20Silicon-universal-blue)
+![Status: beta](https://img.shields.io/badge/status-beta%20em%20valida%C3%A7%C3%A3o-orange)
+
+<img src="docs/img/painel-celular.png" alt="Painel do AudioQC no celular: semáforo, volume e o que fazer" width="300" align="right">
+
+### O que ele faz
+
+- 🟢🟡🔴 **Semáforo para o operador**, com até 4 passos "faça agora" e como saber que deu certo.
+- 📏 **Medição profissional**: LUFS (EBU R128 / BS.1770), True Peak, LRA, ruído, fase, RTA, zumbido e corte de codec.
+- 🎛 **Fala a língua da sua mesa**: X32/M32, Ui24R ou analógica, com valores de partida para EQ, compressor, limitador e gate.
+- 📡 **Lê a X32 pela rede (só leitura)**: nome e nível de cada canal, EQ e compressor; resumo e dicas por canal; segue o SEL da mesa.
+- 🔀 **DE/PARA instrumento ↔ canal**: as dicas citam o canal certo ("abaixe o fader do Canal 4 'BAIXO'").
+- 🎸 **Por instrumento (IA, no próprio Mac)**: separa voz, bateria, baixo, guitarra e piano e diz quem está alto demais.
+- ⭐ **Referência**: compara com um culto em que o som estava bom (ou com um arquivo ou link do YouTube).
+- 📱 **Painel no celular** pelo navegador, para a equipe toda, sem instalar nada.
+- 🤖 **Opinião do Claude** com um clique (com chave de API ou copiando e colando no claude.ai).
+
+O áudio é medido no próprio computador e **não vai para a internet**.
+
+<br clear="right">
+
+**Como funciona, aba por aba:** [docs/COMO-FUNCIONA.md](docs/COMO-FUNCIONA.md) (o mesmo texto do botão **?** dentro do app).
 
 ## Baixar e instalar
 

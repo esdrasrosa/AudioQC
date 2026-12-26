@@ -185,6 +185,7 @@ struct PopoverView: View {
                         .foregroundStyle(model.isRunning ? .red : .accentColor)
                 }
                 .help(model.isRunning ? "Parar" : "Iniciar captura")
+                HelpButton(compact: true)
                 QuitButton(compact: true)
             }
             .buttonStyle(.borderless)
@@ -234,6 +235,7 @@ struct PopoverView: View {
                 Spacer()
                 Menu {
                     Button("Abrir janela grande") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+                    Button("Como funciona…") { openWindow(id: "ajuda"); NSApp.activate(ignoringOtherApps: true) }
                     Button("Salvar últimos 30 s (WAV)") { model.exportRecentAudio() }
                     Button("Copiar relatório JSON") { model.copyReportJSON() }
                     SettingsLink { Text("Preferências…") }
@@ -339,6 +341,7 @@ struct MainWindowView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                                 .help("Aparelhos com o painel aberto (Preferências → Celular)")
                         }
+                        HelpButton(compact: false)
                         QuitButton(compact: false)
                     }
                     Text(model.statusText).font(.caption).foregroundStyle(.secondary)

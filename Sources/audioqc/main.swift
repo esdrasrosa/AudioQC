@@ -37,6 +37,10 @@ func usage() -> Never {
 }
 
 if CommandLine.arguments.dropFirst().first == "selftest" { exit(runSelfTest()) }
+if CommandLine.arguments.dropFirst().first == "ajuda" {
+    print(HelpContent.markdown, terminator: "")
+    exit(0)
+}
 if CommandLine.arguments.dropFirst().first == "painel" {
     exit(runPainelCommand(Array(CommandLine.arguments.dropFirst())))
 }
