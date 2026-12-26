@@ -18,6 +18,11 @@ public struct DashboardStatus: Codable, Sendable {
         public var peakDB: Double
         public var compGRDB: Double?
         public var summary: String
+        public var role: String?
+        public var selected: Bool
+        /// Tudo o que está ativo no canal e dicas para ele (já no vocabulário da mesa).
+        public var details: [String]
+        public var tips: [String]
     }
 
     public var app = "AudioQC"
@@ -40,6 +45,7 @@ public struct DashboardStatus: Codable, Sendable {
     public var mixerConnected: Bool
     public var channels: [Channel]
     public var mainSummary: String?
+    public var selectedChannel: Int?
 
     static func finite(_ v: Double?) -> Double? {
         guard let v, v.isFinite, v > -200 else { return nil }
@@ -73,7 +79,15 @@ public struct DashboardStatus: Codable, Sendable {
         let channels: [Channel] = (x?.channels ?? []).filter { !$0.name.isEmpty || !$0.muted }.map { c in
             Channel(number: c.number, name: c.name.isEmpty ? "Canal \(c.number)" : c.name, muted: c.muted,
                     meterDB: (max(-90, c.meterDB) * 10).rounded() / 10, peakDB: (max(-90, c.peakHoldDB) * 10).rounded() / 10,
-                    compGRDB: c.compOn ? (c.compGRDB * 10).rounded() / 10 : nil, summary: c.summary)
+                    compGRDB: c.compOn ? (c.compGRDB * 10).rounded() / 10 : nil, summary: c.summary,
+                    role: ChannelRole.detect(c.name)?.label, selected: x?.selectedChannel == c.number,
+                    details: ChannelAdvisor.details(c),
+                    tips: ChannelAdvisor.tips(c).map { tip in
+                        var s = tip.title + " — " + tip.detail
+                        if let eq = tip.eq { s += " [\(mixer.shortName): \(mixer.setting(eq).what)]" }
+                        if let d = tip.dyn { s += " [\(mixer.shortName): \(mixer.setting(d).what)]" }
+                        return s
+                    })
         }
         return DashboardStatus(
             updatedAt: now, running: running, source: source,
@@ -85,7 +99,7 @@ public struct DashboardStatus: Codable, Sendable {
             lraLU: finite(meter?.loudnessRangeLU),
             steps: running ? steps : [], fine: running ? (summary?.fine ?? []) : [],
             mixerName: mixer.id == MixerProfile.generic.id ? nil : mixer.name,
-            mixerConnected: x != nil, channels: channels, mainSummary: x?.main.summary)
+            mixerConnected: x != nil, channels: channels, mainSummary: x?.main.summary, selectedChannel: x?.selectedChannel)
     }
 
     public func json() -> Data {

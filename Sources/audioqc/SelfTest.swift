@@ -281,12 +281,12 @@ private func x32Checks() {
     let client = X32Client(host: "127.0.0.1", port: port)
     client.start()
     let deadline = Date().addingTimeInterval(4)
-    while Date() < deadline && (client.state.parametersRead < X32.allQueries.count - 1 || client.state.lastMeterUpdate == nil) {
+    while Date() < deadline && (client.state.parametersRead < X32.allQueries.count - 2 || client.state.lastMeterUpdate == nil) {
         Thread.sleep(forTimeInterval: 0.1)
     }
     let st = client.state
     client.stop()
-    expectTrue("X32 simulada: leu todos os parâmetros (\(st.parametersRead))", st.parametersRead >= X32.allQueries.count - 1)
+    expectTrue("X32 simulada: leu todos os parâmetros (\(st.parametersRead))", st.parametersRead >= X32.allQueries.count - 2)
     expectTrue("X32 simulada: nomes e Lo Cut", st.channels[0].name == "PASTOR" && !st.channels[0].hpOn && Int(st.channels[1].hpfHz.rounded()) == 110)
     expect("X32 simulada: EQ do violão (Low Mid, dB)", st.channels[2].bands[1].gainDB, -3, 0.01)
     expect("X32 simulada: medidor do baixo (dBFS)", st.channels[3].meterDB, -0.2, 0.05)
@@ -296,6 +296,18 @@ private func x32Checks() {
                f.contains { $0.title.contains("'BAIXO' saturando") } && f.contains { $0.title.contains("'BV 1' com compressão") }
                && f.contains { $0.title.contains("'PASTOR' sem Lo Cut") } && f.contains { $0.title.contains("MAIN LR") })
     expectTrue("X32 simulada: dica 'voz' encontra o canal do pastor e do BV", st.channels(for: "voz").map(\.number) == [1, 2])
+    expectTrue("X32 simulada: sabe qual canal está com SEL", (1...6).contains(st.selectedChannel ?? 0))
+    let pastorTips = ChannelAdvisor.tips(st.channels[0]).map(\.title)
+    let bvTips = ChannelAdvisor.tips(st.channels[1]).map(\.title)
+    let violaoTips = ChannelAdvisor.tips(st.channels[2]).map(\.title)
+    expectTrue("Canal PASTOR: sugere ligar o Lo Cut; não sugere compressor (já ligado)",
+               pastorTips.contains { $0.hasPrefix("Ligue o Lo Cut") } && !pastorTips.contains { $0.hasPrefix("Ligue o compressor") })
+    expectTrue("Canal BV 1: acusa compressão pesada e não pede Lo Cut (já em 110 Hz)",
+               bvTips.contains("Compressão pesada") && !bvTips.contains { $0.contains("Lo Cut") })
+    expectTrue("Canal VIOLAO: EQ já mexido → não repete a dica de corte de 250 Hz", !violaoTips.contains("Violão embolado?"))
+    expectTrue("Canal BAIXO: ganho alto demais", ChannelAdvisor.tips(st.channels[3]).first?.title == "Ganho alto demais")
+    expectTrue("Resumo do canal: EQ, compressor e gate", ChannelAdvisor.details(st.channels[1]).contains { $0.hasPrefix("Compressor: ligado") }
+               && ChannelAdvisor.details(st.channels[1]).contains { $0.hasPrefix("Gate:") })
     Thread.sleep(forTimeInterval: 0.2)
     expectTrue("X32 simulada: nenhuma tentativa de alterar a mesa", sim.writeAttempts.isEmpty)
 }

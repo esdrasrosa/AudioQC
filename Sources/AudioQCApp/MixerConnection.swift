@@ -87,6 +87,15 @@ extension X32Client.Status {
 struct MixerView: View {
     @EnvironmentObject var model: AppModel
     @State private var host = ""
+    /// Canal clicado na lista (nil = segue o SEL da mesa).
+    @State private var picked: Int?
+    @State private var dismissedSelect: Int?
+
+    private func shownChannel(_ x: X32State) -> Int? {
+        if let picked { return picked }
+        if model.settings.x32FollowSelect, let sel = x.selectedChannel, sel != dismissedSelect { return sel }
+        return nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -104,12 +113,32 @@ struct MixerView: View {
                     }
                     Divider()
                 }
-                Text("Canais").font(.headline)
+                HStack {
+                    Text("Canais").font(.headline)
+                    Spacer()
+                    Toggle("Seguir o SEL da mesa", isOn: $model.settings.x32FollowSelect)
+                        .font(.caption).toggleStyle(.switch).controlSize(.mini)
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(x.channels.filter { !$0.name.isEmpty || !$0.muted }) { c in ChannelRow(channel: c) }
-                        ChannelRow(channel: x.main)
+                        if let n = shownChannel(x), let c = n == 0 ? x.main : x.channels.first(where: { $0.number == n }) {
+                            ChannelDetailView(channel: c, fromMixerSelect: n == x.selectedChannel && model.settings.x32FollowSelect && picked == nil) {
+                                picked = nil
+                                dismissedSelect = x.selectedChannel
+                            }
+                            .padding(.bottom, 6)
+                        }
+                        ForEach(x.channels.filter { !$0.name.isEmpty || !$0.muted }) { c in
+                            Button { picked = c.number } label: { ChannelRow(channel: c, highlighted: shownChannel(x) == c.number) }
+                                .buttonStyle(.plain)
+                        }
+                        Button { picked = 0 } label: { ChannelRow(channel: x.main, highlighted: shownChannel(x) == 0) }
+                            .buttonStyle(.plain)
                     }
+                }
+                .onChange(of: x.selectionChangedAt) { _ in
+                    // apertaram SEL na mesa: mostra esse canal (se "Seguir o SEL" estiver ligado)
+                    if model.settings.x32FollowSelect { picked = nil; dismissedSelect = nil }
                 }
             } else {
                 Text("Conecte a X32/M32 para ver o nome, o nível, o EQ e o compressor de cada canal. O app só LÊ a mesa: nada é alterado.")
@@ -159,12 +188,14 @@ struct MixerView: View {
 
 struct ChannelRow: View {
     let channel: X32Channel
+    var highlighted = false
 
     var body: some View {
         let c = channel
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Text(c.number == 0 ? "LR" : "\(c.number)").font(.caption.monospacedDigit().bold()).frame(width: 22, alignment: .trailing)
+                Text(c.number == 0 ? "🔊" : ChannelRole.detect(c.name)?.emoji ?? "·").frame(width: 18)
                 Text(c.name.isEmpty ? (c.number == 0 ? "MAIN LR" : "—") : c.name).font(.caption.bold()).frame(width: 90, alignment: .leading).lineLimit(1)
                 if c.muted { Text("MUTE").font(.caption2.bold()).foregroundStyle(.red) }
                 meter(c)
@@ -176,8 +207,12 @@ struct ChannelRow: View {
                     Text(String(format: "gate −%.0f", c.gateGRDB)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                 }
             }
-            Text(c.summary).font(.caption2).foregroundStyle(.secondary).padding(.leading, 28).lineLimit(2)
+            Text(c.summary).font(.caption2).foregroundStyle(.secondary).padding(.leading, 52).lineLimit(2)
         }
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? Color.accentColor.opacity(0.15) : Color.clear))
+        .contentShape(Rectangle())
+        .help("Clique para ver tudo o que está ativo no canal e dicas")
     }
 
     private func meter(_ c: X32Channel) -> some View {
@@ -193,6 +228,64 @@ struct ChannelRow: View {
             }
         }
         .frame(height: 6)
+    }
+}
+/// Resumo de um canal: tudo o que está ativo e dicas para aquele instrumento.
+struct ChannelDetailView: View {
+    @EnvironmentObject var model: AppModel
+    let channel: X32Channel
+    var fromMixerSelect = false
+    var onClose: () -> Void
+
+    var body: some View {
+        let c = channel
+        let role = ChannelRole.detect(c.name)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(c.number == 0 ? "🔊" : role?.emoji ?? "🎚").font(.title2)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(c.label).font(.headline)
+                    Text((role?.label ?? (c.number == 0 ? "Master" : "Instrumento não identificado pelo nome"))
+                         + (fromMixerSelect ? " · selecionado na mesa (SEL)" : ""))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { onClose() } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless)
+                    .help("Fechar o resumo")
+            }
+            Text("O que está ativo").font(.subheadline.bold())
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(ChannelAdvisor.details(c), id: \.self) { line in
+                    Text(line).font(.caption.monospacedDigit())
+                        .foregroundStyle(line.hasSuffix("(sem efeito)") || line.hasSuffix("desligado") ? .secondary : .primary)
+                }
+            }
+            Text("Dicas para este canal").font(.subheadline.bold()).padding(.top, 4)
+            ForEach(ChannelAdvisor.tips(c)) { tip in
+                VStack(alignment: .leading, spacing: 3) {
+                    Label(tip.title, systemImage: tip.severity >= .warning ? "exclamationmark.triangle.fill" : tip.severity == .ok ? "checkmark.circle" : "lightbulb")
+                        .font(.callout.weight(.semibold)).foregroundStyle(statusColor(tip.severity))
+                    Text(tip.detail).font(.caption).fixedSize(horizontal: false, vertical: true)
+                    ForEach(lines(tip), id: \.self) { l in
+                        Text(l).font(.caption).padding(5)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.08)))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            Text("Dicas são ponto de partida: confira ouvindo (SOLO/PFL) e mude aos poucos.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
+    }
+
+    private func lines(_ t: ChannelTip) -> [String] {
+        let p = MixerProfile.x32
+        var out: [String] = []
+        if let eq = t.eq { out.append("X32: " + p.setting(eq).what) }
+        if let d = t.dyn { out.append("X32: " + p.setting(d).what) }
+        return out
     }
 }
 #endif

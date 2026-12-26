@@ -130,6 +130,7 @@ public final class X32Client: @unchecked Sendable {
                 send(X32.xremote)
                 send(X32.metersRequest)
                 send(OSCMessage("/xinfo"))
+                send(OSCMessage("/-stat/selidx"))
                 lastRenew = Date()
             }
             lock.lock(); let lr = lastReply; let st = _status; lock.unlock()

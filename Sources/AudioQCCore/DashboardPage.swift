@@ -48,6 +48,12 @@ public enum DashboardPage {
       .m>i{position:absolute;left:0;top:0;bottom:0}
       .m>b{position:absolute;top:0;bottom:0;width:2px}
       .gr{font-size:.8rem;font-variant-numeric:tabular-nums}
+      .ch{cursor:pointer}
+      .ch.sel{background:#0a84ff26;border-radius:8px}
+      .badge{font-size:.65rem;background:var(--acc);color:#fff;border-radius:4px;padding:1px 4px;margin-left:4px;vertical-align:middle}
+      .det{grid-column:1/5;background:#ffffff0d;border-radius:8px;padding:8px;margin:4px 0;font-size:.85rem}
+      .det h3{font-size:.75rem;color:var(--dim);margin:6px 0 4px;text-transform:uppercase}
+      .det .tip{margin:4px 0}
       #offline{display:none;background:var(--crit);color:#fff;border-radius:10px;padding:10px;font-weight:700;text-align:center}
       footer{color:var(--dim);font-size:.8rem;text-align:center}
       .ok{background:var(--ok)}.info{background:var(--ok)}.warning{background:var(--warn)}.critical{background:var(--crit)}
@@ -82,6 +88,8 @@ public enum DashboardPage {
     const fmt = v => (v == null ? "—" : (Math.round(v * 10) / 10).toFixed(1).replace("-", "−"));
     const color = s => ({ok:"var(--ok)",info:"var(--ok)",warning:"var(--warn)",critical:"var(--crit)"})[s] || "var(--dim)";
     let lastOk = 0;
+    const open = new Set();      // canais com o resumo aberto (toque)
+    let lastSel = null;
 
     function render(d) {
       $("dot").style.background = d.running ? color(d.status) : "var(--dim)";
@@ -117,10 +125,18 @@ public enum DashboardPage {
       $("mixTitle").textContent = (d.mixerName || "Mesa") + " — canais";
       const box = $("channels"); box.replaceChildren();
       const mpos = db => Math.max(0, Math.min(100, (db + 60) / 60 * 100));
-      for (const c of d.channels) {
-        const row = el("div", "ch");
-        row.append(el("div", "k", String(c.number)));
+      // apertaram SEL na mesa: abre esse canal
+      if (d.selectedChannel != null && d.selectedChannel !== lastSel) {
+        if (lastSel != null) open.delete(lastSel);   // fecha o que tinha aberto sozinho
+        open.add(d.selectedChannel); lastSel = d.selectedChannel;
+      }
+      const emoji = {"Voz":"🎤","Baixo":"🎸","Bateria":"🥁","Teclado":"🎹","Violão":"🪕","Guitarra":"🎸","Playback/PC":"💻"};
+      const list = [...d.channels].sort((a, b) => (b.selected - a.selected));
+      for (const c of list) {
+        const row = el("div", "ch" + (c.selected ? " sel" : ""));
+        row.append(el("div", "k", (emoji[c.role] || "") + " " + c.number));
         const n = el("div", "cn", c.name + (c.muted ? " (mute)" : "")); if (c.muted) n.style.color = "var(--dim)";
+        if (c.selected) n.append(el("span", "badge", "SEL"));
         row.append(n);
         const m = el("div", "m"), fill = el("i"), peak = el("b");
         fill.style.width = mpos(c.meterDB) + "%";
@@ -131,6 +147,15 @@ public enum DashboardPage {
         if (c.compGRDB > 12) gr.style.color = "var(--crit)";
         row.append(gr);
         row.append(el("div", "cs", c.summary));
+        if (open.has(c.number)) {
+          const det = el("div", "det");
+          det.append(el("h3", null, (c.role || "Canal") + " — o que está ativo"));
+          for (const l of c.details) det.append(el("div", null, l));
+          det.append(el("h3", null, "Dicas"));
+          for (const t of c.tips) det.append(el("div", "tip", "💡 " + t));
+          row.append(det);
+        }
+        row.onclick = () => { open.has(c.number) ? open.delete(c.number) : open.add(c.number); render(d); };
         box.append(row);
       }
       $("main").textContent = d.mainSummary ? "MAIN LR: " + d.mainSummary : "";

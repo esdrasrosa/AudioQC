@@ -99,6 +99,8 @@ Com o Mac na mesma rede da mesa (cabo na porta **ETHERNET** da X32, ou pelo mesm
 - **nível de entrada** com pico, **redução do compressor e do gate**;
 - **Lo Cut, bandas de EQ alteradas, compressor** e o estado do **MAIN LR**.
 
+**Resumo por canal:** clique num canal (ou aperte **SEL** na própria X32, com *Seguir o SEL da mesa* ligado) para ver tudo o que está ativo nele (entrada, fader, Lo Cut, as 4 bandas de EQ, compressor e gate) e **dicas para aquele instrumento**, que levam em conta o que já está ligado. Cada canal ganha um ícone (🎤 🎸 🥁 🎹 🪕 💻) pelo nome. No painel do celular, o canal com SEL aparece no topo e tocar em qualquer canal abre o mesmo resumo.
+
 Com isso as dicas citam o canal exato ("*Na mesa agora — Canal 1 'PASTOR': Lo Cut desligado*") e aparecem achados que só a mesa conta: canal **saturando no ganho**, voz **sem Lo Cut**, **compressão exagerada**, gate cortando a voz, master **sem limitador**. Tudo vai junto no texto do Claude.
 
 O app **só lê**: o cliente recusa por construção qualquer mensagem que altere a mesa (testado contra uma X32 simulada que registra tentativas de escrita). Protocolo: OSC em UDP 10023, o mesmo do X32-Edit e do Companion.

@@ -31,6 +31,8 @@ struct AppSettings: Codable {
     /// IP da X32/M32 na rede (leitura pela rede, Fase 1).
     var x32Host: String = ""
     var x32AutoConnect = false
+    /// Abre o resumo do canal que estiver com SEL apertado na mesa.
+    var x32FollowSelect = true
     /// Painel no celular (página na rede local, só leitura).
     var dashboardEnabled = false
     var dashboardPort = 8320
@@ -57,6 +59,7 @@ struct AppSettings: Codable {
         mixerID = (try? c.decodeIfPresent(String.self, forKey: .mixerID)) ?? d.mixerID
         x32Host = (try? c.decodeIfPresent(String.self, forKey: .x32Host)) ?? d.x32Host
         x32AutoConnect = (try? c.decodeIfPresent(Bool.self, forKey: .x32AutoConnect)) ?? d.x32AutoConnect
+        x32FollowSelect = (try? c.decodeIfPresent(Bool.self, forKey: .x32FollowSelect)) ?? d.x32FollowSelect
         dashboardEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .dashboardEnabled)) ?? d.dashboardEnabled
         dashboardPort = (try? c.decodeIfPresent(Int.self, forKey: .dashboardPort)) ?? d.dashboardPort
         dashboardKey = (try? c.decodeIfPresent(String.self, forKey: .dashboardKey)) ?? d.dashboardKey

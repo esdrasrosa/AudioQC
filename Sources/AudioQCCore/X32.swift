@@ -36,7 +36,7 @@ public enum X32 {
         return q
     }()
 
-    public static var allQueries: [String] { ["/xinfo"] + (1...channelCount).flatMap(channelQueries) + mainQueries }
+    public static var allQueries: [String] { ["/xinfo", "/-stat/selidx"] + (1...channelCount).flatMap(channelQueries) + mainQueries }
 
     /// Pedido de medidores: /meters/1 = 32 entradas + 32 reduções do gate + 32 do compressor.
     public static let metersRequest = OSCMessage("/meters", [.string("/meters/1")])
@@ -131,6 +131,9 @@ public struct X32State: Codable, Sendable {
     public var main = X32Channel(number: 0, bandCount: 6)
     public var lastMeterUpdate: Date?
     public var parametersRead = 0
+    /// Canal com o SEL apertado na mesa (1…32), se for um canal de entrada.
+    public var selectedChannel: Int?
+    public var selectionChangedAt: Date?
 
     public init() {}
 
@@ -144,6 +147,12 @@ public struct X32State: Codable, Sendable {
             return true
         }
         if a == "/meters/1", let b = m.blob { applyMeters(b, now: now); return true }
+        if a == "/-stat/selidx" {
+            let idx = m.int ?? -1
+            let sel: Int? = (0..<X32.channelCount).contains(idx) ? idx + 1 : nil
+            if sel != selectedChannel { selectedChannel = sel; selectionChangedAt = now }
+            return true
+        }
         let parts = a.split(separator: "/").map(String.init)
         guard parts.count >= 3 else { return false }
         if parts[0] == "ch", let n = Int(parts[1]), (1...X32.channelCount).contains(n) {

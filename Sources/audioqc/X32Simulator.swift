@@ -122,6 +122,7 @@ final class X32Simulator: @unchecked Sendable {
         var meterPeer: sockaddr_in?
         var meterUntil = Date.distantPast
         var lastMeter = Date.distantPast
+        var lastSel = -1
         while true {
             lock.lock(); let r = running; lock.unlock()
             guard r else { break }
@@ -133,6 +134,11 @@ final class X32Simulator: @unchecked Sendable {
                 case "/xinfo":
                     reply(OSCMessage("/xinfo", [.string("127.0.0.1"), .string("X32-SIMULADA"), .string("X32"), .string("4.06")]), to: peer)
                 case "/xremote": break
+                case "/-stat/selidx":
+                    // muda o SEL a cada 6 s entre os canais com nome (para a demonstração)
+                    let named = channels.indices.filter { !channels[$0].name.isEmpty }
+                    let k = named[Int(Date().timeIntervalSince1970 / 6) % named.count]
+                    reply(OSCMessage("/-stat/selidx", [.int(Int32(k))]), to: peer)
                 case "/meters":
                     meterPeer = peer
                     meterUntil = Date().addingTimeInterval(10)
@@ -143,6 +149,15 @@ final class X32Simulator: @unchecked Sendable {
                         reply(OSCMessage(m.address, [v]), to: peer)
                         lock.lock(); queriesAnswered += 1; lock.unlock()
                     }
+                }
+            }
+            if let mp = meterPeer, Date() < meterUntil {
+                // como a mesa real com /xremote: avisa quando o SEL muda
+                let named = channels.indices.filter { !channels[$0].name.isEmpty }
+                let k = named[Int(Date().timeIntervalSince1970 / 6) % named.count]
+                if k != lastSel {
+                    reply(OSCMessage("/-stat/selidx", [.int(Int32(k))]), to: mp)
+                    lastSel = k
                 }
             }
             if let mp = meterPeer, Date() < meterUntil, Date().timeIntervalSince(lastMeter) > 0.05 {
