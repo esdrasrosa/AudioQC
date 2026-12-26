@@ -17,9 +17,11 @@ extension AppModel {
         let c = X32Client(host: h)
         c.onUpdate = { [weak self, weak c] in
             guard let c else { return }
-            let st = c.state, status = c.status
+            var st = c.state
+            let status = c.status
             Task { @MainActor in
                 guard let self, self.x32Client === c else { return }
+                st.channelMap = self.settings.channelMap
                 // a interface não precisa de mais que ~8 atualizações por segundo
                 if Date().timeIntervalSince(self.x32LastUIUpdate) > 0.12 || status != self.x32Status {
                     self.x32State = st
@@ -53,6 +55,20 @@ extension AppModel {
                 else if found.isEmpty { self.x32Status = .failed("Nenhuma X32/M32 respondeu na rede. Informe o IP (na mesa: SETUP → network).") }
             }
         }
+    }
+
+    /// Liga instrumentos detectados aos canais (DE/PARA), com ou sem a mesa conectada.
+    var channelLinker: ChannelLinker? {
+        let x = x32Connected ? x32State : nil
+        guard x != nil || !settings.channelMap.isEmpty else { return nil }
+        return ChannelLinker(map: settings.channelMap, mixer: x)
+    }
+
+    func updateChannelMap(_ change: (inout ChannelMap) -> Void) {
+        var m = settings.channelMap
+        change(&m)
+        settings.channelMap = m
+        x32State?.channelMap = m
     }
 
     /// Canais da mesa ligados a uma dica ("voz" → Canal 1 'PASTOR', Canal 2 'BV 1').
@@ -90,6 +106,7 @@ struct MixerView: View {
     /// Canal clicado na lista (nil = segue o SEL da mesa).
     @State private var picked: Int?
     @State private var dismissedSelect: Int?
+    @State private var showMap = false
 
     private func shownChannel(_ x: X32State) -> Int? {
         if let picked { return picked }
@@ -116,11 +133,13 @@ struct MixerView: View {
                 HStack {
                     Text("Canais").font(.headline)
                     Spacer()
+                    Button(showMap ? "Fechar DE/PARA" : "DE/PARA") { showMap.toggle() }.font(.caption)
                     Toggle("Seguir o SEL da mesa", isOn: $model.settings.x32FollowSelect)
                         .font(.caption).toggleStyle(.switch).controlSize(.mini)
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
+                        if showMap { ChannelMapView().padding(.bottom, 8) }
                         if let n = shownChannel(x), let c = n == 0 ? x.main : x.channels.first(where: { $0.number == n }) {
                             ChannelDetailView(channel: c, fromMixerSelect: n == x.selectedChannel && model.settings.x32FollowSelect && picked == nil) {
                                 picked = nil
@@ -129,7 +148,7 @@ struct MixerView: View {
                             .padding(.bottom, 6)
                         }
                         ForEach(x.channels.filter { !$0.name.isEmpty || !$0.muted }) { c in
-                            Button { picked = c.number } label: { ChannelRow(channel: c, highlighted: shownChannel(x) == c.number) }
+                            Button { picked = c.number } label: { ChannelRow(channel: c, highlighted: shownChannel(x) == c.number, role: x.role(of: c)) }
                                 .buttonStyle(.plain)
                         }
                         Button { picked = 0 } label: { ChannelRow(channel: x.main, highlighted: shownChannel(x) == 0) }
@@ -189,13 +208,14 @@ struct MixerView: View {
 struct ChannelRow: View {
     let channel: X32Channel
     var highlighted = false
+    var role: ChannelRole? = nil
 
     var body: some View {
         let c = channel
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Text(c.number == 0 ? "LR" : "\(c.number)").font(.caption.monospacedDigit().bold()).frame(width: 22, alignment: .trailing)
-                Text(c.number == 0 ? "🔊" : ChannelRole.detect(c.name)?.emoji ?? "·").frame(width: 18)
+                Text(c.number == 0 ? "🔊" : role?.emoji ?? "·").frame(width: 18)
                 Text(c.name.isEmpty ? (c.number == 0 ? "MAIN LR" : "—") : c.name).font(.caption.bold()).frame(width: 90, alignment: .leading).lineLimit(1)
                 if c.muted { Text("MUTE").font(.caption2.bold()).foregroundStyle(.red) }
                 meter(c)
@@ -239,7 +259,7 @@ struct ChannelDetailView: View {
 
     var body: some View {
         let c = channel
-        let role = ChannelRole.detect(c.name)
+        let role = model.x32State?.role(of: c)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(c.number == 0 ? "🔊" : role?.emoji ?? "🎚").font(.title2)
@@ -253,6 +273,27 @@ struct ChannelDetailView: View {
                 Button { onClose() } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless)
                     .help("Fechar o resumo")
             }
+            if c.number > 0 {
+                Picker("Este canal é", selection: Binding(
+                    get: { model.settings.channelMap.manual.first(where: { $0.value.contains(c.number) }).map { $0.key } ?? "auto" },
+                    set: { v in
+                        model.updateChannelMap { m in
+                            m.assign(channel: c.number, to: v == "auto" ? nil : ChannelRole(rawValue: v), in: model.x32State)
+                            if v == "nenhum" {
+                                // tira o canal do instrumento que o nome sugeria
+                                if let d = ChannelRole.detect(c.name) {
+                                    let list = m.channels(for: d, in: model.x32State).filter { $0 != c.number }
+                                    m.set(d, channels: list)
+                                }
+                            }
+                        }
+                    })) {
+                    Text("Automático (pelo nome\(ChannelRole.detect(c.name).map { ": " + $0.label } ?? ""))").tag("auto")
+                    ForEach(ChannelRole.allCases, id: \.self) { r in Text("\(r.emoji) \(r.label)").tag(r.rawValue) }
+                    Text("Nenhum instrumento").tag("nenhum")
+                }
+                .font(.caption).frame(maxWidth: 320)
+            }
             Text("O que está ativo").font(.subheadline.bold())
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(ChannelAdvisor.details(c), id: \.self) { line in
@@ -261,7 +302,7 @@ struct ChannelDetailView: View {
                 }
             }
             Text("Dicas para este canal").font(.subheadline.bold()).padding(.top, 4)
-            ForEach(ChannelAdvisor.tips(c)) { tip in
+            ForEach(ChannelAdvisor.tips(c, in: model.x32State)) { tip in
                 VStack(alignment: .leading, spacing: 3) {
                     Label(tip.title, systemImage: tip.severity >= .warning ? "exclamationmark.triangle.fill" : tip.severity == .ok ? "checkmark.circle" : "lightbulb")
                         .font(.callout.weight(.semibold)).foregroundStyle(statusColor(tip.severity))

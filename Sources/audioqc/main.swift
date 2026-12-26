@@ -28,6 +28,8 @@ func usage() -> Never {
       --stems        separa voz/bateria/baixo/outros com o Demucs e mede cada um
                      (trecho do meio do arquivo; --stems-seconds N, padrão 60; --python caminho)
       --mesa ID      traduz as dicas de EQ para a sua mesa: x32 | ui24r | analogica3
+      --guitarra     como --stems, mas separa também guitarra e piano (modelo de 6 partes, mais lento)
+      --canais "voz=1,2 baixo=4 guitarra=7"   DE/PARA: em que canal da mesa está cada instrumento
       --stems-dir D  usa stems já separados (D/vocals.wav, drums.wav, bass.wav, other.wav)
 
     """.data(using: .utf8)!)
@@ -55,6 +57,8 @@ var setup: String?
 var saveRef: String?
 var refPath: String?
 var wantStems = false
+var sixStems = false
+var channelMap = ChannelMap()
 var mixer: MixerProfile?
 var stemsDir: String?
 var stemsSeconds = 60.0
@@ -89,6 +93,11 @@ while i < args.count {
         guard i < args.count, let p = MixerProfile.all.first(where: { $0.id == args[i].lowercased() }) else { usage() }
         mixer = p
     case "--stems": wantStems = true
+    case "--guitarra", "--6stems": wantStems = true; sixStems = true
+    case "--canais":
+        i += 1
+        guard i < args.count else { usage() }
+        channelMap = ChannelMap.parse(args[i])
     case "--stems-dir":
         i += 1
         guard i < args.count else { usage() }
@@ -136,7 +145,7 @@ if let stemsDir {
         stemReport = StemAnalyzer.analyze(stems: st, sampleRate: rate, model: "stems próprios")
     } catch { FileHandle.standardError.write("erro nos stems: \(error.localizedDescription)\n".data(using: .utf8)!); exit(1) }
 } else if wantStems {
-    let runner = DemucsRunner(pythonPath: pythonPath)
+    let runner = DemucsRunner(pythonPath: pythonPath, model: sixStems ? "htdemucs_6s" : "htdemucs")
     let total = audio.channels[0].count
     let n = min(total, Int(stemsSeconds * audio.sampleRate))
     let start = (total - n) / 2
@@ -158,7 +167,8 @@ if let saveRef {
 var findings = Diagnostics.evaluate(meter: snap, spectrum: specSnap, target: target, kind: kind,
                                     live: false, reference: reference)
 if let stemReport {
-    findings = (Diagnostics.stemFindings(stemReport, kind: kind, reference: reference) + findings)
+    let linker = channelMap.isEmpty ? nil : ChannelLinker(map: channelMap, mixer: nil)
+    findings = (Diagnostics.stemFindings(stemReport, kind: kind, reference: reference, linker: linker) + findings)
         .sorted { $0.severity > $1.severity }
 }
 var report = AnalysisReport(reason: "Análise de arquivo", source: (path as NSString).lastPathComponent,
@@ -177,7 +187,9 @@ func printStems() {
     for m in st.stems {
         let v = m.relativeToMixLU
         let bar = v.isFinite ? String(repeating: "█", count: max(0, Int((v + 20) / 1))) : ""
-        print("  " + m.kind.shortLabel.padding(toLength: 8, withPad: " ", startingAt: 0) + String(format: "%6.1f LU  (%5.1f LUFS, ativo %3.0f%%) ", v, m.loudnessLUFS, m.activity * 100) + bar)
+        let name = m.kind.shortLabel.padding(toLength: 8, withPad: " ", startingAt: 0)
+        guard m.loudnessLUFS.isFinite else { print("  " + name + "   não toca neste trecho"); continue }
+        print("  " + name + String(format: "%6.1f LU  (%5.1f LUFS, ativo %3.0f%%) ", v, m.loudnessLUFS, m.activity * 100) + bar)
     }
     if let vta = st.vocalToAccompanimentLU { print(String(format: "  Voz − acompanhamento: %+.1f LU", vta)) }
 }

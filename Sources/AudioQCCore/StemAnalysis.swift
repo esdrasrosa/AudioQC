@@ -1,8 +1,8 @@
 import Foundation
 
-/// Instrumentos separados pelo Demucs (htdemucs: 4 stems).
+/// Instrumentos separados pelo Demucs (htdemucs: 4 stems; htdemucs_6s: + guitarra e piano).
 public enum StemKind: String, Codable, CaseIterable, Sendable, Identifiable {
-    case vocals, drums, bass, other
+    case vocals, drums, bass, guitar, piano, other
     public var id: String { rawValue }
 
     public var label: String {
@@ -10,6 +10,8 @@ public enum StemKind: String, Codable, CaseIterable, Sendable, Identifiable {
         case .vocals: return "Voz"
         case .drums: return "Bateria"
         case .bass: return "Baixo"
+        case .guitar: return "Guitarra/violão"
+        case .piano: return "Piano/teclado"
         case .other: return "Outros (violão, teclado, guitarra…)"
         }
     }
@@ -18,6 +20,8 @@ public enum StemKind: String, Codable, CaseIterable, Sendable, Identifiable {
         case .vocals: return "Voz"
         case .drums: return "Bateria"
         case .bass: return "Baixo"
+        case .guitar: return "Guitarra"
+        case .piano: return "Piano"
         case .other: return "Outros"
         }
     }
@@ -135,8 +139,14 @@ public enum StemAnalyzer {
 public extension Diagnostics {
     /// Achados a partir da separação por instrumento. Faixas de referência são
     /// heurísticas de mix ao vivo; com uma referência salva, a comparação direta tem prioridade.
-    static func stemFindings(_ r: StemReport, kind: ContentKind, reference: MixReference? = nil) -> [Finding] {
+    static func stemFindings(_ r: StemReport, kind: ContentKind, reference: MixReference? = nil,
+                             linker: ChannelLinker? = nil) -> [Finding] {
         var f: [Finding] = []
+        let sixStems = r.stem(.guitar) != nil || r.stem(.piano) != nil
+        /// "o fader do Canal 4 'BAIXO' (fader hoje −3.0 dB)" quando o DE/PARA conhece o canal; senão o texto genérico.
+        func fader(_ k: StemKind, _ generic: String) -> String {
+            linker?.faderPhrase(for: k, separatedGuitarPiano: sixStems) ?? generic
+        }
         func add(_ sev: Severity, _ title: String, _ detail: String, _ sug: String, _ op: Op) {
             f.append(Finding(severity: sev, category: "Instrumentos", title: title, detail: detail, suggestion: sug,
                              operatorTitle: op.title, operatorAction: op.action, operatorCheck: op.check, eq: op.eq))
@@ -160,8 +170,9 @@ public extension Diagnostics {
                     String(format: "%@: %.1f LU em relação à mix (referência: %.1f; demais instrumentos como referência).", s.kind.label, s.relativeToMixLU, ref),
                     String(format: "%@ o %@ ~%.0f dB.", up ? "Abaixe" : "Suba", s.kind.shortLabel.lowercased(), abs(d)),
                     Op(title: String(format: "%@ está %.0f dB %@ do que na referência", s.kind.shortLabel, abs(d), up ? "mais alto" : "mais baixo"),
-                       action: String(format: "%@ o fader d%@ %@ cerca de %.0f dB.", up ? "Abaixe" : "Suba",
-                                      s.kind == .drums ? "a" : "o", s.kind == .other ? "instrumento mais forte (violão/teclado/guitarra)" : s.kind.shortLabel.lowercased(),
+                       action: String(format: "%@ %@ cerca de %.0f dB.", up ? "Abaixe" : "Suba",
+                                      fader(s.kind, s.kind == .other ? "o fader do instrumento mais forte (violão/teclado/guitarra)"
+                                                    : "o fader d\(s.kind == .drums ? "a" : "o") \(s.kind.shortLabel.lowercased())"),
                                       abs(d).rounded()),
                        check: "Rode 'Analisar instrumentos' de novo: a diferença fica abaixo de 2 dB."))
             }
@@ -176,7 +187,7 @@ public extension Diagnostics {
                     String(format: "Voz − (bateria+baixo+outros) = %.1f LU; faixa usual para %@: %.0f a %.0f.", vta, kind.rawValue, lo, hi),
                     String(format: "Suba a voz ~%.0f dB ou baixe o acompanhamento.", lo - vta),
                     Op(title: "A voz está enterrada (os instrumentos cobrem a voz)",
-                       action: String(format: "Suba o fader da voz uns %.0f dB. Se já estiver alto, baixe um pouco os instrumentos mais fortes (veja as barras abaixo).", max(1, (lo - vta).rounded())),
+                       action: String(format: "Suba %@ uns %.0f dB. Se já estiver alto, baixe um pouco os instrumentos mais fortes (veja as barras abaixo).", fader(.vocals, "o fader da voz"), max(1, (lo - vta).rounded())),
                        check: "Dá para entender todas as palavras no fone."))
             } else if vta > hi && kind == .music {
                 add(.info,
@@ -195,22 +206,31 @@ public extension Diagnostics {
                     add(.warning, String(format: "Baixo forte: %.1f LU da mix", b.relativeToMixLU),
                         "O baixo sozinho tem quase o loudness da mix inteira.", "Baixe o baixo 2–4 dB ou corte grave do EQ.",
                         Op(title: "O baixo está alto demais",
-                           action: "Abaixe o fader do baixo uns 3 dB. Se o som continuar pesado, baixe o grave (LOW) do canal do baixo.",
+                           action: "Abaixe \(fader(.bass, "o fader do baixo")) uns 3 dB. Se o som continuar pesado, baixe o grave (LOW) do canal do baixo.",
                            check: "A voz e os outros instrumentos aparecem mais."))
                 } else if b.relativeToMixLU < -16 && kind == .music {
                     add(.info, String(format: "Baixo fraco: %.1f LU da mix", b.relativeToMixLU),
                         "Pouca presença do baixo.", "Suba o baixo 2–3 dB.",
-                        Op(title: "O baixo quase não aparece", action: "Suba o fader do baixo uns 2–3 dB."))
+                        Op(title: "O baixo quase não aparece", action: "Suba \(fader(.bass, "o fader do baixo")) uns 2–3 dB."))
                 }
             }
             if let d = r.stem(.drums), d.activity > 0.3, d.relativeToMixLU > -1.5 {
                 add(.warning, String(format: "Bateria dominante: %.1f LU da mix", d.relativeToMixLU),
                     "A bateria sozinha tem o loudness da mix.", "Baixe a bateria 2–3 dB ou comprima.",
                     Op(title: "A bateria está alta demais",
-                       action: "Abaixe os canais/grupo da bateria uns 2–3 dB (principalmente caixa e pratos).",
+                       action: "Abaixe \(fader(.drums, "os canais/grupo da bateria")) uns 2–3 dB (principalmente caixa e pratos).",
                        check: "A voz fica mais clara nos refrões."))
             }
-            if let o = r.stem(.other), o.activity > 0.3, let v = r.stem(.vocals), v.activity > 0.3,
+            for k in [StemKind.guitar, .piano] {
+                guard let g = r.stem(k), g.activity > 0.3, let v = r.stem(.vocals), v.activity > 0.3,
+                      g.loudnessLUFS - v.loudnessLUFS > 3 else { continue }
+                add(.info, String(format: "%@ %.1f LU acima da voz", k.shortLabel, g.loudnessLUFS - v.loudnessLUFS),
+                    "\(k.label) mais alto que a voz.", "Baixe \(k.shortLabel.lowercased()) 2–3 dB.",
+                    Op(title: "\(k == .guitar ? "A guitarra/violão" : "O piano/teclado") está mais alto que a voz",
+                       action: "Baixe \(fader(k, "o fader d\(k == .guitar ? "a guitarra" : "o teclado")")) uns 2–3 dB.",
+                       check: "A voz volta a ficar na frente."))
+            }
+            if !sixStems, let o = r.stem(.other), o.activity > 0.3, let v = r.stem(.vocals), v.activity > 0.3,
                o.loudnessLUFS - v.loudnessLUFS > 3 {
                 add(.info, String(format: "Instrumentos harmônicos %.1f LU acima da voz", o.loudnessLUFS - v.loudnessLUFS),
                     "Violão/teclado/guitarra mais altos que a voz.", "Baixe o instrumento mais forte 2 dB.",

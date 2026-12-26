@@ -79,7 +79,7 @@ public enum ChannelAdvisor {
     }
 
     /// Dicas para o canal conforme o instrumento (pelo nome) e o que já está ligado.
-    public static func tips(_ c: X32Channel) -> [ChannelTip] {
+    public static func tips(_ c: X32Channel, in x: X32State? = nil) -> [ChannelTip] {
         var t: [ChannelTip] = []
         func add(_ s: Severity, _ title: String, _ detail: String, eq: EQHint? = nil, dyn: DynHint? = nil) {
             t.append(ChannelTip(severity: s, title: title, detail: detail, eq: eq, dyn: dyn))
@@ -113,7 +113,7 @@ public enum ChannelAdvisor {
                 dyn: DynHint(.compressor, channel: label, ratio: c.compRatio, gr: 3...6))
         }
 
-        let role = ChannelRole.detect(c.name)
+        let role = x?.role(of: c) ?? ChannelRole.detect(c.name)
         func needHPF(_ minHz: Double, _ hzTarget: Double, _ why: String) {
             if !c.hpOn || c.hpfHz < minHz {
                 add(.info, c.hpOn ? "Suba o Lo Cut para ~\(hz(hzTarget))" : "Ligue o Lo Cut em ~\(hz(hzTarget))", why,
@@ -187,7 +187,7 @@ public enum ChannelAdvisor {
         case .playback?:
             if c.compOn { add(.info, "Playback já vem mixado", "Normalmente não precisa de compressor: deixe desligado e ajuste só o fader.") }
         case nil:
-            add(.info, "Dê um nome ao canal na X32", "Com nomes como PASTOR, BAIXO, VIOLÃO ou KICK o app reconhece o instrumento e dá dicas específicas.")
+            add(.info, "Diga ao app que instrumento é este canal", "Escolha no DE/PARA (aba Mesa) ou dê um nome ao canal na X32 (PASTOR, BAIXO, VIOLÃO, KICK…) para receber dicas específicas.")
         }
         if t.isEmpty { add(.ok, "Nada a mudar neste canal", "Os ajustes estão dentro do esperado para este tipo de canal.") }
         return t.sorted { $0.severity > $1.severity }

@@ -80,9 +80,9 @@ public struct DashboardStatus: Codable, Sendable {
             Channel(number: c.number, name: c.name.isEmpty ? "Canal \(c.number)" : c.name, muted: c.muted,
                     meterDB: (max(-90, c.meterDB) * 10).rounded() / 10, peakDB: (max(-90, c.peakHoldDB) * 10).rounded() / 10,
                     compGRDB: c.compOn ? (c.compGRDB * 10).rounded() / 10 : nil, summary: c.summary,
-                    role: ChannelRole.detect(c.name)?.label, selected: x?.selectedChannel == c.number,
+                    role: x?.role(of: c)?.label, selected: x?.selectedChannel == c.number,
                     details: ChannelAdvisor.details(c),
-                    tips: ChannelAdvisor.tips(c).map { tip in
+                    tips: ChannelAdvisor.tips(c, in: x).map { tip in
                         var s = tip.title + " — " + tip.detail
                         if let eq = tip.eq { s += " [\(mixer.shortName): \(mixer.setting(eq).what)]" }
                         if let d = tip.dyn { s += " [\(mixer.shortName): \(mixer.setting(d).what)]" }

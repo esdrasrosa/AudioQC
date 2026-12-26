@@ -33,11 +33,13 @@ func runX32Command(_ args: [String]) -> Int32 {
         host = first.ip
     }
     let seconds = opt("--segundos").flatMap(Double.init) ?? 6
+    let map = opt("--canais").map(ChannelMap.parse) ?? ChannelMap()
     let client = X32Client(host: host, port: port)
     client.start()
     print("Lendo a mesa em \(host) por \(Int(seconds)) s (somente leitura)…")
     Thread.sleep(forTimeInterval: seconds)
-    let st = client.state
+    var st = client.state
+    st.channelMap = map
     let status = client.status
     client.stop()
     guard st.parametersRead > 0 else {
@@ -46,7 +48,7 @@ func runX32Command(_ args: [String]) -> Int32 {
     }
     print("\n\(st.deviceName.isEmpty ? "X32" : st.deviceName) \(st.model) · firmware \(st.firmware) · \(st.parametersRead) parâmetros lidos\n")
     for c in st.channels where !c.name.isEmpty || !c.muted {
-        let role = ChannelRole.detect(c.name).map { " [\($0.rawValue)]" } ?? ""
+        let role = st.role(of: c).map { " [\($0.label)]" } ?? ""
         let meter = c.peakHoldDB > -100 ? String(format: "%6.1f dBFS", c.peakHoldDB) : "    —     "
         let gr = c.compOn ? String(format: " GR comp %.0f dB", c.compGRDB) : ""
         let name = c.name.padding(toLength: 12, withPad: " ", startingAt: 0)

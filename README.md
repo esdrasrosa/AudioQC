@@ -101,6 +101,8 @@ Com o Mac na mesma rede da mesa (cabo na porta **ETHERNET** da X32, ou pelo mesm
 
 **Resumo por canal:** clique num canal (ou aperte **SEL** na própria X32, com *Seguir o SEL da mesa* ligado) para ver tudo o que está ativo nele (entrada, fader, Lo Cut, as 4 bandas de EQ, compressor e gate) e **dicas para aquele instrumento**, que levam em conta o que já está ligado. Cada canal ganha um ícone (🎤 🎸 🥁 🎹 🪕 💻) pelo nome. No painel do celular, o canal com SEL aparece no topo e tocar em qualquer canal abre o mesmo resumo.
 
+**DE/PARA instrumento ↔ canal:** o app liga sozinho cada instrumento aos canais pelo nome (PASTOR → voz, BAIXO → baixo…). Para corrigir, use o botão **DE/PARA** na aba Mesa (digite os números dos canais de cada instrumento) ou escolha **"Este canal é…"** no resumo do canal. Funciona até sem a mesa conectada: basta digitar os números. A partir daí as dicas citam o canal certo, por exemplo *"Baixo 6 dB acima da referência → abaixe o fader do Canal 4 'BAIXO' (fader hoje −3.0 dB) cerca de 6 dB"*. Na CLI: `--canais "voz=1,2 baixo=4 guitarra=7"`.
+
 Com isso as dicas citam o canal exato ("*Na mesa agora — Canal 1 'PASTOR': Lo Cut desligado*") e aparecem achados que só a mesa conta: canal **saturando no ganho**, voz **sem Lo Cut**, **compressão exagerada**, gate cortando a voz, master **sem limitador**. Tudo vai junto no texto do Claude.
 
 O app **só lê**: o cliente recusa por construção qualquer mensagem que altere a mesa (testado contra uma X32 simulada que registra tentativas de escrita). Protocolo: OSC em UDP 10023, o mesmo do X32-Edit e do Companion.
@@ -117,6 +119,8 @@ A aba **Instrumentos** separa os últimos 30 s da live em **voz, bateria, baixo 
 
 > *Baixo está 6 dB mais alto do que na referência → abaixe o fader do baixo cerca de 6 dB.*
 > *A voz está enterrada (os instrumentos cobrem a voz) → suba o fader da voz uns 4 dB.*
+
+**Guitarra e piano:** ligue *Separar também guitarra e piano* (modelo `htdemucs_6s` do Demucs, um pouco mais lento) para medir guitarra/violão e piano/teclado separados de "Outros". Na CLI: `--guitarra`.
 
 Não é em tempo real: cada análise leva de 30 s a 1 min num Mac Intel (menos no Apple Silicon). Os achados entram no resumo do Operador por 10 minutos e vão junto no texto do Claude.
 

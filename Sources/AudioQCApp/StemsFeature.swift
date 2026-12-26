@@ -6,7 +6,7 @@ import AudioQCCore
 import AudioQCAI
 
 extension AppModel {
-    var demucs: DemucsRunner { DemucsRunner() }
+    var demucs: DemucsRunner { DemucsRunner(model: settings.demucsSixStems ? "htdemucs_6s" : "htdemucs") }
 
     /// Separa os últimos 30 s em voz/bateria/baixo/outros (Demucs) e mede cada um.
     func analyzeInstruments(seconds: Double = 30) {
@@ -103,6 +103,10 @@ struct InstrumentsView: View {
                     .font(.caption).fixedSize(horizontal: false, vertical: true)
                 Button { model.installDemucs() } label: { Label("Instalar Demucs (abre o Terminal)", systemImage: "arrow.down.circle") }
             }
+            Toggle("Separar também guitarra e piano (mais lento)", isOn: $model.settings.demucsSixStems)
+                .font(.caption)
+            DisclosureGroup("DE/PARA: em que canal está cada instrumento") { ChannelMapView() }
+                .font(.caption)
             HStack {
                 Button {
                     model.analyzeInstruments()
@@ -119,7 +123,13 @@ struct InstrumentsView: View {
             }
             if let r = model.stemReport {
                 let ref = model.reference?.stemLevels
-                ForEach(r.stems) { s in bar(s, ref: ref?[s.kind.rawValue]) }
+                ForEach(r.stems.filter { $0.loudnessLUFS.isFinite || $0.kind != .guitar && $0.kind != .piano }) { s in
+                    bar(s, ref: ref?[s.kind.rawValue])
+                    if let l = model.channelLinker,
+                       let d = l.describe(l.channelNumbers(for: s.kind.roles(separatedGuitarPiano: r.stem(.guitar) != nil))) {
+                        Text("→ " + d).font(.caption2).foregroundStyle(.secondary).padding(.leading, 4)
+                    }
+                }
                 if let vta = r.vocalToAccompanimentLU {
                     Text(String(format: "Voz em relação à banda: %+.1f dB %@", vta,
                                 vta < -3 ? "(voz enterrada)" : vta > 4 ? "(voz bem na frente)" : "(equilibrado)"))

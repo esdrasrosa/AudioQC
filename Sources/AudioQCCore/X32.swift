@@ -134,6 +134,13 @@ public struct X32State: Codable, Sendable {
     /// Canal com o SEL apertado na mesa (1…32), se for um canal de entrada.
     public var selectedChannel: Int?
     public var selectionChangedAt: Date?
+    /// DE/PARA instrumento ↔ canal (escolhas do usuário; o resto é pelo nome).
+    public var channelMap = ChannelMap()
+
+    /// Instrumento do canal, respeitando o DE/PARA.
+    public func role(of c: X32Channel) -> ChannelRole? {
+        c.number == 0 ? nil : channelMap.role(ofChannel: c.number, name: c.name)
+    }
 
     public init() {}
 
@@ -271,13 +278,13 @@ public extension X32State {
         if h.contains("violão") { roles.append(.acoustic) }
         if h.contains("guitarra") { roles.append(.guitar) }
         let found = channels.filter { c in
-            guard let r = ChannelRole.detect(c.name) else { return false }
+            guard let r = role(of: c) else { return false }
             return roles.contains(r) && !c.muted
         }
         // "bumbo" sozinho: prefira o canal do bumbo dentro da bateria
         let kickWords = ["kick", "bumbo", "bd"]
         if h.contains("bumbo"), let kick = found.first(where: { c in kickWords.contains { c.name.lowercased().contains($0) } }) {
-            return [kick] + found.filter { ChannelRole.detect($0.name) == .bass }
+            return [kick] + found.filter { role(of: $0) == .bass }
         }
         return found
     }
@@ -319,7 +326,7 @@ public extension Diagnostics {
                        action: "Na X32: aperte SEL no \(c.label) e gire o GAIN (seção CONFIG/PREAMP) para a esquerda até o medidor do canal parar de chegar no vermelho (picos em −10 a −6). Depois compense no fader.",
                        check: "O medidor do canal não acende mais em vermelho."))
             }
-            let role = ChannelRole.detect(c.name)
+            let role = x.role(of: c)
             // 2) voz sem Lo Cut (só canais em uso)
             if role == .voice && !c.muted && (!c.hpOn || c.hpfHz < 60) && c.peakHoldDB > -50 {
                 add(.info, "\(c.label) sem Lo Cut",

@@ -306,6 +306,30 @@ private func x32Checks() {
                bvTips.contains("Compressão pesada") && !bvTips.contains { $0.contains("Lo Cut") })
     expectTrue("Canal VIOLAO: EQ já mexido → não repete a dica de corte de 250 Hz", !violaoTips.contains("Violão embolado?"))
     expectTrue("Canal BAIXO: ganho alto demais", ChannelAdvisor.tips(st.channels[3]).first?.title == "Ganho alto demais")
+    // DE/PARA
+    var map = ChannelMap.parse("voz=1 baixo=4 guitarra=7,8 teclado=-")
+    expectTrue("DE/PARA: lê 'voz=1 baixo=4 guitarra=7,8 teclado=-'",
+               map.manual["voice"] == [1] && map.manual["bass"] == [4] && map.manual["guitar"] == [7, 8] && map.manual["keys"] == [])
+    expectTrue("DE/PARA: escolha manual vence o nome (BV 1 deixa de ser voz)",
+               map.role(ofChannel: 2, name: "BV 1") == nil && map.role(ofChannel: 7, name: "XYZ") == .guitar)
+    var st2 = st
+    st2.channelMap = ChannelMap()
+    st2.channelMap.assign(channel: 6, to: .guitar, in: st2)        // TECLADO passa a ser guitarra
+    expectTrue("DE/PARA: canal reatribuído pela tela (TECLADO → guitarra, sai do teclado)",
+               st2.role(of: st2.channels[5]) == .guitar && !st2.channelMap.channels(for: .keys, in: st2).contains(6)
+               && st2.channelMap.channels(for: .guitar, in: st2) == [6])
+    let linker = ChannelLinker(map: ChannelMap(), mixer: st)
+    let phrase = linker.faderPhrase(for: .bass, separatedGuitarPiano: false) ?? ""
+    expectTrue("DE/PARA: dica do baixo cita o canal e o fader da mesa", phrase.contains("Canal 4 'BAIXO'") && phrase.contains("fader hoje"))
+    let bassUp = StemAnalyzer.analyze(stems: syntheticStems(bass: 2), sampleRate: 44_100)
+    var refMap = MixReference(name: "boa", kind: .music, meter: AudioAnalyzer(sampleRate: 44_100, channelCount: 2).snapshot(),
+                              spectrum: SpectrumAnalyzer(sampleRate: 44_100).analyze(left: [Float](repeating: 0, count: 8192),
+                                                                                       right: [Float](repeating: 0, count: 8192), hopSeconds: 0.1))
+    refMap.stemsRelativeLU = StemAnalyzer.analyze(stems: syntheticStems(), sampleRate: 44_100).relativeLevels
+    let linked = Diagnostics.stemFindings(bassUp, kind: .music, reference: refMap, linker: linker)
+    expectTrue("DE/PARA: 'Baixo 6 dB acima' → 'Abaixe o fader do Canal 4 'BAIXO''",
+               linked.contains { ($0.operatorAction ?? "").hasPrefix("Abaixe o fader do Canal 4 'BAIXO'") })
+    map = ChannelMap()
     expectTrue("Resumo do canal: EQ, compressor e gate", ChannelAdvisor.details(st.channels[1]).contains { $0.hasPrefix("Compressor: ligado") }
                && ChannelAdvisor.details(st.channels[1]).contains { $0.hasPrefix("Gate:") })
     Thread.sleep(forTimeInterval: 0.2)

@@ -33,6 +33,10 @@ struct AppSettings: Codable {
     var x32AutoConnect = false
     /// Abre o resumo do canal que estiver com SEL apertado na mesa.
     var x32FollowSelect = true
+    /// DE/PARA instrumento ↔ canal da mesa (escolhas manuais; o resto é pelo nome do canal).
+    var channelMap = ChannelMap()
+    /// Demucs de 6 partes: separa também guitarra e piano (mais lento).
+    var demucsSixStems = false
     /// Painel no celular (página na rede local, só leitura).
     var dashboardEnabled = false
     var dashboardPort = 8320
@@ -60,6 +64,8 @@ struct AppSettings: Codable {
         x32Host = (try? c.decodeIfPresent(String.self, forKey: .x32Host)) ?? d.x32Host
         x32AutoConnect = (try? c.decodeIfPresent(Bool.self, forKey: .x32AutoConnect)) ?? d.x32AutoConnect
         x32FollowSelect = (try? c.decodeIfPresent(Bool.self, forKey: .x32FollowSelect)) ?? d.x32FollowSelect
+        channelMap = (try? c.decodeIfPresent(ChannelMap.self, forKey: .channelMap)) ?? d.channelMap
+        demucsSixStems = (try? c.decodeIfPresent(Bool.self, forKey: .demucsSixStems)) ?? d.demucsSixStems
         dashboardEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .dashboardEnabled)) ?? d.dashboardEnabled
         dashboardPort = (try? c.decodeIfPresent(Int.self, forKey: .dashboardPort)) ?? d.dashboardPort
         dashboardKey = (try? c.decodeIfPresent(String.self, forKey: .dashboardKey)) ?? d.dashboardKey
@@ -282,7 +288,8 @@ final class AppModel: ObservableObject {
                                             live: true, reference: reference)
             // achados por instrumento valem por 10 minutos (depois a mix já pode ter mudado)
             if let st = stemReport, now.timeIntervalSince(st.createdAt) < 600 {
-                findings = (Diagnostics.stemFindings(st, kind: settings.kind, reference: reference) + findings).sorted { $0.severity > $1.severity }
+                findings = (Diagnostics.stemFindings(st, kind: settings.kind, reference: reference, linker: channelLinker)
+                            + findings).sorted { $0.severity > $1.severity }
             }
             if let x = x32State, x.isConnectedRecently {
                 findings = (Diagnostics.mixerFindings(x, kind: settings.kind) + findings).sorted { $0.severity > $1.severity }
