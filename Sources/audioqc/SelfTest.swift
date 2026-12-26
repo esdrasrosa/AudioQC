@@ -1,10 +1,5 @@
 import Foundation
 import AudioQCCore
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#endif
 
 // Autoteste sem XCTest: roda com o Command Line Tools da Apple (sem Xcode).
 // Mesmas verificações de Tests/AudioQCCoreTests (EBU Tech 3341/3342, true peak,
@@ -387,29 +382,13 @@ private func dashboardChecks() {
 
 /// GET HTTP mínimo por socket (sem URLSession, que no Linux fica em outro módulo).
 private func httpGet(port: UInt16, path: String) -> String {
-    #if canImport(Glibc)
-    let s = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
-    #else
-    let s = socket(AF_INET, SOCK_STREAM, 0)
-    #endif
-    guard s >= 0 else { return "" }
-    defer { close(s) }
-    var tv = timeval(tv_sec: 3, tv_usec: 0)
-    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-    var a = sockaddr_in()
-    a.sin_family = sa_family_t(AF_INET)
-    a.sin_port = port.bigEndian
-    inet_pton(AF_INET, "127.0.0.1", &a.sin_addr)
-    let c = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
-    guard c == 0 else { return "" }
-    let req = Array("GET \(path) HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8)
-    _ = req.withUnsafeBufferPointer { write(s, $0.baseAddress, $0.count) }
-    var out = [UInt8](), buf = [UInt8](repeating: 0, count: 4096)
-    while true {
-        let n = read(s, &buf, buf.count)
-        if n <= 0 { break }
-        out += buf[0..<n]
-    }
+    guard let s = NetSocket.tcp(), let a = NetSocket.Address("127.0.0.1", port: port) else { return "" }
+    defer { s.close() }
+    s.setReceiveTimeout(ms: 3000)
+    guard s.connect(to: a) else { return "" }
+    s.sendAll(Data("GET \(path) HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8))
+    var out = Data()
+    while let d = s.receive() { out.append(d) }
     return String(decoding: out, as: UTF8.self)
 }
 

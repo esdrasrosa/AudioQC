@@ -1,16 +1,11 @@
 import Foundation
 import AudioQCCore
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#endif
 
 /// X32 de mentira para testar a leitura sem uma mesa de verdade.
 /// Responde às consultas com um cenário de igreja e manda medidores como a mesa real.
 final class X32Simulator: @unchecked Sendable {
     let port: UInt16
-    private var fd: Int32 = -1
+    private var sock: NetSocket?
     private let lock = NSLock()
     private var running = false
     private(set) var writeAttempts: [String] = []
@@ -40,19 +35,11 @@ final class X32Simulator: @unchecked Sendable {
     init(port: UInt16) { self.port = port }
 
     func start() -> Bool {
-        let s = socket(AF_INET, Int32(SIM_SOCK_DGRAM), 0)
-        guard s >= 0 else { return false }
-        var on: Int32 = 1
-        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
-        var tv = timeval(tv_sec: 0, tv_usec: 100_000)
-        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-        var a = sockaddr_in()
-        a.sin_family = sa_family_t(AF_INET)
-        a.sin_port = port.bigEndian
-        a.sin_addr.s_addr = INADDR_ANY
-        let ok = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
-        guard ok == 0 else { close(s); return false }
-        fd = s
+        guard let s = NetSocket.udp() else { return false }
+        s.setOption(NetSocketOption.reuseAddress, 1)
+        s.setReceiveTimeout(ms: 100)
+        guard s.bind(port: port) else { s.close(); return false }
+        sock = s
         running = true
         Thread { [weak self] in self?.loop() }.start()
         return true
@@ -60,13 +47,8 @@ final class X32Simulator: @unchecked Sendable {
 
     func stop() { lock.lock(); running = false; lock.unlock() }
 
-    private func reply(_ m: OSCMessage, to peer: sockaddr_in) {
-        var p = peer
-        let d = m.encoded()
-        _ = d.withUnsafeBytes { buf in
-            withUnsafePointer(to: &p) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                sendto(fd, buf.baseAddress, d.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
-        }
+    private func reply(_ m: OSCMessage, to peer: NetSocket.Address) {
+        sock?.send(m.encoded(), to: peer)
     }
 
     private func value(for address: String) -> OSCMessage.Arg? {
@@ -147,18 +129,14 @@ final class X32Simulator: @unchecked Sendable {
     }
 
     private func loop() {
-        var buf = [UInt8](repeating: 0, count: 4096)
-        var meterPeer: sockaddr_in?
+        var meterPeer: NetSocket.Address?
         var meterUntil = Date.distantPast
         var lastMeter = Date.distantPast
         var lastSel = -1
         while true {
             lock.lock(); let r = running; lock.unlock()
             guard r else { break }
-            var peer = sockaddr_in()
-            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-            let n = withUnsafeMutablePointer(to: &peer) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { recvfrom(fd, &buf, buf.count, 0, $0, &len) } }
-            if n > 0, let m = OSCMessage.decode(Data(buf[0..<n])) {
+            if let (data, peer) = sock?.receiveFrom(max: 4096), let m = OSCMessage.decode(data) {
                 switch m.address {
                 case "/xinfo":
                     reply(OSCMessage("/xinfo", [.string("127.0.0.1"), .string("X32-SIMULADA"), .string("X32"), .string("4.06")]), to: peer)
@@ -195,12 +173,6 @@ final class X32Simulator: @unchecked Sendable {
                 lastMeter = Date()
             }
         }
-        close(fd)
+        sock?.close()
     }
 }
-
-#if canImport(Glibc)
-private let SIM_SOCK_DGRAM = Int32(SOCK_DGRAM.rawValue)
-#else
-private let SIM_SOCK_DGRAM = SOCK_DGRAM
-#endif

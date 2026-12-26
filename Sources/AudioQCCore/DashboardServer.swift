@@ -5,12 +5,27 @@ import Darwin
 import Glibc
 #endif
 
+/// Pedido HTTP já lido (método, caminho, parâmetros, cabeçalhos, corpo e quem pediu).
+public struct HTTPRequest: Sendable {
+    public var method: String
+    public var path: String
+    public var query: [String: String]
+    public var headers: [String: String]     // nomes em minúsculas
+    public var body: Data
+    public var peerIP: String
+    /// Pedido feito no próprio computador (127.0.0.1), não por outro aparelho da rede.
+    public var isLocal: Bool { peerIP == "127.0.0.1" }
+}
+
 /// Servidor HTTP mínimo para o painel no celular. **Só leitura**: serve a página e o status em JSON,
 /// nada mais. Exige o código de acesso (vai no link/QR) para não expor o painel a qualquer um no Wi-Fi.
 public final class DashboardServer: @unchecked Sendable {
     public let port: UInt16
     public let accessKey: String
-    private var fd: Int32 = -1
+    private var listener: NetSocket?
+    /// Controles (só do próprio computador): o app/motor decide o que cada ação faz.
+    /// Recebe pedidos /api/... que não sejam /api/status; devolve nil para "não encontrado".
+    public var controlHandler: (@Sendable (HTTPRequest) -> Response?)?
     private let lock = NSLock()
     private var running = false
     private var statusJSON = Data("{}".utf8)
@@ -67,20 +82,10 @@ public final class DashboardServer: @unchecked Sendable {
 
     @discardableResult
     public func start() -> String? {
-        let s = socket(AF_INET, Int32(STREAM_VALUE), 0)
-        guard s >= 0 else { return "Não consegui abrir a conexão de rede." }
-        var on: Int32 = 1
-        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
-        var a = sockaddr_in()
-        a.sin_family = sa_family_t(AF_INET)
-        a.sin_port = port.bigEndian
-        a.sin_addr.s_addr = INADDR_ANY
-        let b = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
-        guard b == 0, listen(s, 16) == 0 else {
-            close(s)
+        guard let s = NetSocket.listen(port: port) else {
             return "A porta \(port) já está em uso (outro programa ou outro AudioQC aberto)."
         }
-        lock.lock(); fd = s; running = true; lock.unlock()
+        lock.lock(); listener = s; running = true; lock.unlock()
         let t = Thread { [weak self] in self?.acceptLoop() }
         t.name = "Painel HTTP"
         t.start()
@@ -90,63 +95,90 @@ public final class DashboardServer: @unchecked Sendable {
     public func stop() {
         lock.lock()
         running = false
-        let f = fd
-        fd = -1
+        let l = listener
+        listener = nil
         lock.unlock()
-        if f >= 0 { shutdown(f, Int32(SHUT_RDWR)); close(f) }
+        l?.close()
     }
 
     private func acceptLoop() {
         while isRunning {
-            lock.lock(); let s = fd; lock.unlock()
-            guard s >= 0 else { break }
-            var peer = sockaddr_in()
-            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-            let c = withUnsafeMutablePointer(to: &peer) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { accept(s, $0, &len) } }
-            guard c >= 0 else { if !isRunning { break }; usleep(10_000); continue }
-            var ipBuf = [CChar](repeating: 0, count: 64)
-            var inAddr = peer.sin_addr
-            inet_ntop(AF_INET, &inAddr, &ipBuf, socklen_t(ipBuf.count))
-            let ip = ipBuf.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
-            queue.async { [weak self] in self?.handle(c, ip: ip) }
+            lock.lock(); let l = listener; lock.unlock()
+            guard let l, l.isOpen else { break }
+            guard let (c, peer) = l.accept() else {
+                if !isRunning { break }
+                Thread.sleep(forTimeInterval: 0.01)
+                continue
+            }
+            queue.async { [weak self] in self?.handle(c, ip: peer.text) }
         }
     }
 
     // MARK: HTTP
 
-    private func handle(_ c: Int32, ip: String) {
-        defer { close(c) }
-        #if canImport(Darwin)
-        var on: Int32 = 1
-        setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-        #endif
-        var tv = timeval(tv_sec: 3, tv_usec: 0)
-        setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-        var req = [UInt8]()
-        var buf = [UInt8](repeating: 0, count: 4096)
-        while req.count < 16_384 {
-            let n = recv(c, &buf, buf.count, 0)
-            if n <= 0 { break }
-            req += buf[0..<n]
-            if req.count >= 4, req.suffix(4) == [13, 10, 13, 10] { break }
-            if let s = String(bytes: req, encoding: .utf8), s.contains("\r\n\r\n") { break }
+    private func handle(_ c: NetSocket, ip: String) {
+        defer { c.close() }
+        c.setReceiveTimeout(ms: 3000)
+        // cabeçalhos
+        var req = Data()
+        var headerEnd: Range<Data.Index>?
+        while req.count < 16_384, headerEnd == nil {
+            guard let d = c.receive() else { break }
+            req.append(d)
+            headerEnd = req.range(of: Data("\r\n\r\n".utf8))
         }
-        guard let text = String(bytes: req, encoding: .utf8),
-              let line = text.split(separator: "\r\n", maxSplits: 1).first else { return }
-        let parts = line.split(separator: " ")
+        guard let he = headerEnd, let headText = String(data: req[..<he.lowerBound], encoding: .utf8) else { return }
+        let lines = headText.components(separatedBy: "\r\n")
+        let parts = lines.first?.split(separator: " ") ?? []
         guard parts.count >= 2 else { return }
-        let method = String(parts[0])
-        let target = String(parts[1])
-        let response = DashboardServer.route(method: method, target: target, key: accessKey) { [weak self] in
-            guard let self else { return Data("{}".utf8) }
-            self.lock.lock(); defer { self.lock.unlock() }
-            self.viewers[ip] = Date()
-            return self.statusJSON
+        var headers: [String: String] = [:]
+        for l in lines.dropFirst() {
+            guard let i = l.firstIndex(of: ":") else { continue }
+            headers[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces)
         }
+        // corpo (só pedidos pequenos: controles em JSON)
+        var body = Data(req[he.upperBound...])
+        let length = min(Int(headers["content-length"] ?? "0") ?? 0, 256_000)
+        while body.count < length, let d = c.receive() { body.append(d) }
+        if body.count > length { body = body.prefix(length) }
+        let target = String(parts[1])
+        let comps = URLComponents(string: target)
+        var query: [String: String] = [:]
+        for q in comps?.queryItems ?? [] { query[q.name] = q.value ?? "" }
+        let request = HTTPRequest(method: String(parts[0]), path: comps?.path ?? target, query: query,
+                                  headers: headers, body: body, peerIP: ip)
+        let response = route(request)
         send(c, response)
     }
 
-    public struct Response { public var status: String; public var type: String; public var body: Data }
+    /// Decide a resposta: página e status para todos (com código); controles só no próprio computador.
+    func route(_ r: HTTPRequest) -> Response {
+        let authorized = DashboardServer.constantTimeEquals(r.query["k"] ?? "", accessKey)
+        if r.path.hasPrefix("/api/"), r.path != "/api/status" {
+            // controles: precisam do código, de vir do próprio computador e do cabeçalho do AudioQC
+            // (o cabeçalho impede que outro site aberto no navegador dispare ações)
+            guard authorized, r.isLocal, r.headers["x-audioqc"] == "1" else {
+                return Response(status: "403 Forbidden", type: "application/json", body: Data("{\"erro\":\"so no proprio computador\"}".utf8))
+            }
+            if let h = controlHandler, let resp = h(r) { return resp }
+            return Response(status: "404 Not Found", type: "application/json", body: Data("{\"erro\":\"acao desconhecida\"}".utf8))
+        }
+        return DashboardServer.route(method: r.method, target: r.path + (r.query["k"].map { "?k=" + ($0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "") } ?? ""),
+                                     key: accessKey) { [weak self] in
+            guard let self else { return Data("{}".utf8) }
+            self.lock.lock(); defer { self.lock.unlock() }
+            self.viewers[r.peerIP] = Date()
+            return self.statusJSON
+        }
+    }
+
+    public struct Response: Sendable {
+        public var status: String; public var type: String; public var body: Data
+        public init(status: String, type: String, body: Data) { self.status = status; self.type = type; self.body = body }
+        public static func json(_ obj: Data, status: String = "200 OK") -> Response {
+            Response(status: status, type: "application/json; charset=utf-8", body: obj)
+        }
+    }
 
     /// Rotas: "/" (página), "/api/status" (JSON). Tudo mais: 404. Só GET/HEAD.
     public static func route(method: String, target: String, key: String, status: () -> Data) -> Response {
@@ -177,7 +209,7 @@ public final class DashboardServer: @unchecked Sendable {
         return zip(x, y).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
     }
 
-    private func send(_ c: Int32, _ r: Response) {
+    private func send(_ c: NetSocket, _ r: Response) {
         let head = "HTTP/1.1 \(r.status)\r\n" +
             "Content-Type: \(r.type)\r\n" +
             "Content-Length: \(r.body.count)\r\n" +
@@ -189,18 +221,7 @@ public final class DashboardServer: @unchecked Sendable {
             "Connection: close\r\n\r\n"
         var out = Data(head.utf8)
         out.append(r.body)
-        var sent = 0
-        out.withUnsafeBytes { p in
-            while sent < out.count {
-                #if canImport(Glibc)
-                let n = Glibc.send(c, p.baseAddress! + sent, out.count - sent, Int32(MSG_NOSIGNAL))
-                #else
-                let n = Darwin.send(c, p.baseAddress! + sent, out.count - sent, 0)
-                #endif
-                if n <= 0 { break }
-                sent += n
-            }
-        }
+        c.sendAll(out)
     }
 }
 
@@ -209,6 +230,9 @@ public enum LocalNetwork {
     public struct Address: Sendable, Hashable { public let interface: String; public let ip: String }
 
     public static func ipv4Addresses() -> [Address] {
+        #if os(Windows)
+        return primaryAddress().map { [$0] } ?? []
+        #else
         var out: [Address] = []
         var ifap: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifap) == 0, let first = ifap else { return [] }
@@ -234,12 +258,17 @@ public enum LocalNetwork {
             let priv = a.ip.hasPrefix("192.168.") || a.ip.hasPrefix("10.") || a.ip.range(of: #"^172\.(1[6-9]|2\d|3[01])\."#, options: .regularExpression) != nil
             return (priv ? 0 : 2) + (a.interface.hasPrefix("en") || a.interface.hasPrefix("eth") || a.interface.hasPrefix("wl") ? 0 : 1)
         }
-        return Array(Set(out)).sorted { (rank($0), $0.ip) < (rank($1), $1.ip) }
+        let list = Array(Set(out)).sorted { (rank($0), $0.ip) < (rank($1), $1.ip) }
+        return list.isEmpty ? (primaryAddress().map { [$0] } ?? []) : list
+        #endif
+    }
+
+    /// Endereço que o sistema usaria para sair para a rede (UDP "connect" não envia nada).
+    public static func primaryAddress() -> Address? {
+        guard let s = NetSocket.udp(), let a = NetSocket.Address("192.0.2.1", port: 9) else { return nil }
+        defer { s.close() }
+        guard s.connect(to: a), let local = s.localAddress(), local.text != "0.0.0.0", !local.text.hasPrefix("127.") else { return nil }
+        return Address(interface: "rede", ip: local.text)
     }
 }
 
-#if canImport(Glibc)
-private let STREAM_VALUE = Int32(SOCK_STREAM.rawValue)
-#else
-private let STREAM_VALUE = SOCK_STREAM
-#endif

@@ -1,9 +1,4 @@
 import Foundation
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#endif
 
 /// Conexão UDP com uma X32/M32. **Somente leitura**: só envia consultas (endereço sem valor),
 /// /xinfo, /xremote e o pedido de medidores. Qualquer outra mensagem é recusada antes de sair.
@@ -14,8 +9,8 @@ public final class X32Client: @unchecked Sendable {
 
     public let host: String
     public let port: UInt16
-    private var fd: Int32 = -1
-    private var addr = sockaddr_in()
+    private var sock: NetSocket?
+    private var addr: NetSocket.Address?
     private let lock = NSLock()
     private var _state = X32State()
     private var _status: Status = .idle
@@ -59,10 +54,10 @@ public final class X32Client: @unchecked Sendable {
     public func stop() {
         lock.lock()
         running = false
-        let f = fd
-        fd = -1
+        let s = sock
+        sock = nil
         lock.unlock()
-        if f >= 0 { close(f) }
+        s?.close()
     }
 
     private func setStatus(_ s: Status) {
@@ -71,19 +66,13 @@ public final class X32Client: @unchecked Sendable {
     }
 
     private func openSocket() -> Bool {
-        let s = socket(AF_INET, Int32(SOCK_DGRAM_VALUE), 0)
-        guard s >= 0 else { setStatus(.failed("Não consegui abrir a conexão de rede.")); return false }
-        var tv = timeval(tv_sec: 0, tv_usec: 200_000)
-        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-        var a = sockaddr_in()
-        a.sin_family = sa_family_t(AF_INET)
-        a.sin_port = port.bigEndian
-        guard inet_pton(AF_INET, host, &a.sin_addr) == 1 else {
-            close(s)
+        guard let a = NetSocket.Address(host, port: port) else {
             setStatus(.failed("Endereço IP inválido: \(host)"))
             return false
         }
-        lock.lock(); fd = s; addr = a; lock.unlock()
+        guard let s = NetSocket.udp() else { setStatus(.failed("Não consegui abrir a conexão de rede.")); return false }
+        s.setReceiveTimeout(ms: 200)
+        lock.lock(); sock = s; addr = a; lock.unlock()
         return true
     }
 
@@ -98,17 +87,9 @@ public final class X32Client: @unchecked Sendable {
     @discardableResult
     func send(_ m: OSCMessage) -> Bool {
         guard X32Client.isReadOnly(m) else { return false }   // nunca altera a mesa
-        lock.lock(); let f = fd; var a = addr; lock.unlock()
-        guard f >= 0 else { return false }
-        let d = m.encoded()
-        let n = d.withUnsafeBytes { buf in
-            withUnsafePointer(to: &a) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    sendto(f, buf.baseAddress, d.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
-                }
-            }
-        }
-        return n == d.count
+        lock.lock(); let s = sock; let a = addr; lock.unlock()
+        guard let s, let a else { return false }
+        return s.send(m.encoded(), to: a)
     }
 
     private var isRunning: Bool { lock.lock(); defer { lock.unlock() }; return running }
@@ -121,7 +102,7 @@ public final class X32Client: @unchecked Sendable {
         for (i, q) in queries.enumerated() {
             guard isRunning else { return }
             send(OSCMessage(q))
-            if i % 40 == 39 { usleep(15_000) }
+            if i % 40 == 39 { Thread.sleep(forTimeInterval: 0.015) }
         }
         // 3) assina mudanças e medidores (a mesa esquece em 10 s: renova a cada 9 s)
         var lastRenew = Date.distantPast
@@ -137,21 +118,19 @@ public final class X32Client: @unchecked Sendable {
             lock.lock(); let lr = lastReply; let st = _status; lock.unlock()
             if let lr, Date().timeIntervalSince(lr) > 5, st == .connected { setStatus(.noResponse) }
             if lr == nil, st == .connecting, Date().timeIntervalSince(lastRenew) > 3 { setStatus(.noResponse) }
-            usleep(200_000)
+            Thread.sleep(forTimeInterval: 0.2)
         }
     }
 
     // MARK: recepção
 
     private func receiveLoop() {
-        var buf = [UInt8](repeating: 0, count: 65_536)
         var lastNotify = Date.distantPast
         while isRunning {
-            lock.lock(); let f = fd; lock.unlock()
-            guard f >= 0 else { break }
-            let n = recv(f, &buf, buf.count, 0)
-            guard n > 0 else { continue }
-            guard let m = OSCMessage.decode(Data(buf[0..<n])) else { continue }
+            lock.lock(); let s = sock; lock.unlock()
+            guard let s, s.isOpen else { break }
+            guard let (data, _) = s.receiveFrom() else { continue }
+            guard let m = OSCMessage.decode(data) else { continue }
             lock.lock()
             let known = _state.apply(m)
             if known {
@@ -173,31 +152,15 @@ public final class X32Client: @unchecked Sendable {
 
     /// Procura mesas na rede local enviando /xinfo em broadcast (como o Companion faz).
     public static func discover(timeout: Double = 1.5, broadcast: String = "255.255.255.255", port: UInt16 = X32.port) -> [Found] {
-        let s = socket(AF_INET, Int32(SOCK_DGRAM_VALUE), 0)
-        guard s >= 0 else { return [] }
-        defer { close(s) }
-        var on: Int32 = 1
-        setsockopt(s, SOL_SOCKET, SO_BROADCAST, &on, socklen_t(MemoryLayout<Int32>.size))
-        var tv = timeval(tv_sec: 0, tv_usec: 200_000)
-        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-        var a = sockaddr_in()
-        a.sin_family = sa_family_t(AF_INET)
-        a.sin_port = port.bigEndian
-        inet_pton(AF_INET, broadcast, &a.sin_addr)
-        let d = OSCMessage("/xinfo").encoded()
-        _ = d.withUnsafeBytes { buf in
-            withUnsafePointer(to: &a) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    sendto(s, buf.baseAddress, d.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
-                }
-            }
-        }
+        guard let s = NetSocket.udp(), let a = NetSocket.Address(broadcast, port: port) else { return [] }
+        defer { s.close() }
+        s.enableBroadcast()
+        s.setReceiveTimeout(ms: 200)
+        s.send(OSCMessage("/xinfo").encoded(), to: a)
         var found = Set<Found>()
-        var buf = [UInt8](repeating: 0, count: 2048)
         let end = Date().addingTimeInterval(timeout)
         while Date() < end {
-            let n = recv(s, &buf, buf.count, 0)
-            guard n > 0, let m = OSCMessage.decode(Data(buf[0..<n])), m.address == "/xinfo" else { continue }
+            guard let (data, _) = s.receiveFrom(max: 2048), let m = OSCMessage.decode(data), m.address == "/xinfo" else { continue }
             let v = m.args.compactMap { if case .string(let x) = $0 { return x }; return nil }
             if v.count >= 4 { found.insert(Found(ip: v[0], name: v[1], model: v[2], firmware: v[3])) }
         }
@@ -205,8 +168,3 @@ public final class X32Client: @unchecked Sendable {
     }
 }
 
-#if canImport(Glibc)
-private let SOCK_DGRAM_VALUE = Int32(SOCK_DGRAM.rawValue)
-#else
-private let SOCK_DGRAM_VALUE = SOCK_DGRAM
-#endif

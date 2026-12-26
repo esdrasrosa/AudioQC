@@ -14,7 +14,7 @@ func runX32Command(_ args: [String]) -> Int32 {
         let sim = X32Simulator(port: port)
         guard sim.start() else { print("Não consegui abrir a porta UDP \(port)."); return 1 }
         print("X32 simulada ouvindo na porta UDP \(port). Ctrl+C para sair.")
-        while true { sleep(60) }
+        while true { Thread.sleep(forTimeInterval: 60) }
     }
 
     guard args.count >= 2 else {
