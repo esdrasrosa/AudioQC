@@ -5,6 +5,19 @@ import Foundation
 public enum X32 {
     public static let port: UInt16 = 10023
     public static let channelCount = 32
+    /// Aux In 1…8 (ex.: playback/computador pela USB). Internamente são os "canais" 33…40,
+    /// a mesma numeração que a X32 usa no SEL (/-stat/selidx 32…39).
+    public static let auxInCount = 8
+    public static let lastNumber = channelCount + auxInCount
+    public static func auxIn(_ n: Int) -> String { String(format: "/auxin/%02d", n) }
+
+    /// Endereços lidos de cada Aux In (não tem Lo Cut, compressor nem gate na X32).
+    public static func auxInQueries(_ n: Int) -> [String] {
+        let c = auxIn(n)
+        var q = ["\(c)/config/name", "\(c)/mix/on", "\(c)/mix/fader", "\(c)/preamp/trim", "\(c)/eq/on"]
+        for b in 1...4 { q += ["\(c)/eq/\(b)/type", "\(c)/eq/\(b)/f", "\(c)/eq/\(b)/g", "\(c)/eq/\(b)/q"] }
+        return q
+    }
 
     // MARK: conversões (a mesa manda floats normalizados 0…1)
     public static func logf(_ x: Float, _ lo: Double, _ hi: Double) -> Double { lo * pow(hi / lo, Double(min(max(x, 0), 1))) }
@@ -36,10 +49,14 @@ public enum X32 {
         return q
     }()
 
-    public static var allQueries: [String] { ["/xinfo", "/-stat/selidx"] + (1...channelCount).flatMap(channelQueries) + mainQueries }
+    public static var allQueries: [String] {
+        ["/xinfo", "/-stat/selidx"] + (1...channelCount).flatMap(channelQueries) + (1...auxInCount).flatMap(auxInQueries) + mainQueries
+    }
 
     /// Pedido de medidores: /meters/1 = 32 entradas + 32 reduções do gate + 32 do compressor.
     public static let metersRequest = OSCMessage("/meters", [.string("/meters/1")])
+    /// /meters/0: 32 entradas, 8 Aux In (posições 32…39), 8 retornos de FX, 16 buses e 6 matrizes.
+    public static let metersAuxRequest = OSCMessage("/meters", [.string("/meters/0")])
     /// Pede à mesa para avisar mudanças por ~10 s (renovar a cada 9 s).
     public static let xremote = OSCMessage("/xremote")
 }
@@ -88,7 +105,8 @@ public struct X32Channel: Codable, Sendable, Equatable, Identifiable {
     public var label: String {
         let n = name.trimmingCharacters(in: .whitespaces)
         if number == 0 { return "MAIN LR" }
-        return n.isEmpty ? "Canal \(number)" : "Canal \(number) '\(n)'"
+        let base = isAuxIn ? "Aux In \(number - X32.channelCount)" : "Canal \(number)"
+        return n.isEmpty ? base : "\(base) '\(n)'"
     }
 
     /// Fader em dB (curva de 4 segmentos da X32).
@@ -101,11 +119,17 @@ public struct X32Channel: Codable, Sendable, Equatable, Identifiable {
     }
 
     public var isActive: Bool { !muted && peakHoldDB > -60 }
+    /// Aux In (33…40 = Aux In 1…8): só TRIM, EQ e fader na X32.
+    public var isAuxIn: Bool { number > X32.channelCount }
+    public var trimDB = 0.0
+    /// "7" para canal, "A7" para Aux In 7.
+    public var shortNumber: String { number == 0 ? "LR" : isAuxIn ? "A\(number - X32.channelCount)" : "\(number)" }
 
     /// Resumo do EQ, compressor e filtro ("Lo Cut 101 Hz · Low Mid 497 Hz −3.0 dB · Comp 3:1").
     public var summary: String {
         var p: [String] = []
-        if number > 0 { p.append(hpOn ? "Lo Cut \(Int(hpfHz.rounded())) Hz" : "Lo Cut desligado") }
+        if number > 0 && !isAuxIn { p.append(hpOn ? "Lo Cut \(Int(hpfHz.rounded())) Hz" : "Lo Cut desligado") }
+        if isAuxIn && abs(trimDB) >= 0.5 { p.append(String(format: "Trim %@%.1f dB", trimDB >= 0 ? "+" : "−", abs(trimDB))) }
         if !eqOn { p.append("EQ desligado") } else {
             let names = bands.count == 6 ? ["Low", "Low 2", "Low Mid", "High Mid", "High 2", "High"] : ["Low", "Low Mid", "High Mid", "High"]
             for (i, b) in bands.enumerated() where !b.isNeutral {
@@ -128,6 +152,15 @@ public struct X32State: Codable, Sendable {
     public var model = ""
     public var firmware = ""
     public var channels: [X32Channel] = (1...X32.channelCount).map { X32Channel(number: $0) }
+    public var auxIns: [X32Channel] = (1...X32.auxInCount).map { X32Channel(number: X32.channelCount + $0) }
+    /// Canais 1…32 e Aux In 1…8 (o master fica em `main`).
+    public var allChannels: [X32Channel] { channels + auxIns }
+    public func channel(_ n: Int) -> X32Channel? {
+        if n == 0 { return main }
+        if (1...X32.channelCount).contains(n) { return channels[n - 1] }
+        if n > X32.channelCount && n <= X32.lastNumber { return auxIns[n - X32.channelCount - 1] }
+        return nil
+    }
     public var main = X32Channel(number: 0, bandCount: 6)
     public var lastMeterUpdate: Date?
     public var parametersRead = 0
@@ -154,9 +187,10 @@ public struct X32State: Codable, Sendable {
             return true
         }
         if a == "/meters/1", let b = m.blob { applyMeters(b, now: now); return true }
+        if a == "/meters/0", let b = m.blob { applyAuxMeters(b, now: now); return true }
         if a == "/-stat/selidx" {
             let idx = m.int ?? -1
-            let sel: Int? = (0..<X32.channelCount).contains(idx) ? idx + 1 : nil
+            let sel: Int? = (0..<X32.lastNumber).contains(idx) ? idx + 1 : nil   // 32…39 = Aux In
             if sel != selectedChannel { selectedChannel = sel; selectionChangedAt = now }
             return true
         }
@@ -164,6 +198,8 @@ public struct X32State: Codable, Sendable {
         guard parts.count >= 3 else { return false }
         if parts[0] == "ch", let n = Int(parts[1]), (1...X32.channelCount).contains(n) {
             guard apply(&channels[n - 1], Array(parts.dropFirst(2)), m) else { return false }
+        } else if parts[0] == "auxin", let n = Int(parts[1]), (1...X32.auxInCount).contains(n) {
+            guard apply(&auxIns[n - 1], Array(parts.dropFirst(2)), m) else { return false }
         } else if parts[0] == "main", parts[1] == "st" {
             guard apply(&main, Array(parts.dropFirst(2)), m) else { return false }
         } else { return false }
@@ -178,6 +214,7 @@ public struct X32State: Codable, Sendable {
         case ["config", "name"]: c.name = m.string ?? ""
         case ["mix", "on"]: c.muted = i == 0
         case ["mix", "fader"]: c.faderLevel = Double(f)
+        case ["preamp", "trim"]: c.trimDB = X32.linf(f, -12, 12)
         case ["preamp", "hpon"]: c.hpOn = i != 0
         case ["preamp", "hpf"]: c.hpfHz = X32.logf(f, 20, 400)
         case ["preamp", "hpslope"]: c.hpSlope = X32.hpSlopes[min(max(i, 0), 2)]
@@ -228,6 +265,23 @@ public struct X32State: Codable, Sendable {
         }
         lastMeterUpdate = now
     }
+
+    /// Blob de /meters/0: as posições 32…39 são os Aux In 1…8.
+    private mutating func applyAuxMeters(_ b: Data, now: Date) {
+        let bytes = [UInt8](b)
+        for k in 0..<X32.auxInCount {
+            let o = 4 + 4 * (X32.channelCount + k)
+            guard o + 4 <= bytes.count else { break }
+            let u = UInt32(bytes[o]) | UInt32(bytes[o + 1]) << 8 | UInt32(bytes[o + 2]) << 16 | UInt32(bytes[o + 3]) << 24
+            let v = Float(bitPattern: u)
+            var c = auxIns[k]
+            c.meterDB = v > 1e-6 ? 20 * log10(Double(v)) : -120
+            c.peakHoldDB = max(c.meterDB, c.peakHoldDB - 0.5)
+            if c.meterDB > -0.5 { c.clipCount += 1 }
+            auxIns[k] = c
+        }
+        lastMeterUpdate = now
+    }
 }
 
 // MARK: - Canais por instrumento (pelo nome do canal na mesa)
@@ -244,7 +298,7 @@ public enum ChannelRole: String, CaseIterable, Sendable {
         case .keys: return ["tecl", "key", "piano", "pno", "synth", "sint", "org", "pad", "kb"]
         case .acoustic: return ["violao", "violão", "vl", "ac gtr", "acgtr", "acoust", "nylon", "viola"]
         case .guitar: return ["guit", "gtr", "gt ", "gt.", "eg"]
-        case .playback: return ["pb", "play", "vs", "click", "pc", "notebook", "multitrack", "spotify"]
+        case .playback: return ["pb", "play", "vs", "click", "pc", "notebook", "multitrack", "spotify", "usb", "midia", "mídia", "media", "video", "vídeo", "mac", "comp", "yt", "youtube", "som pc"]
         }
     }
 
@@ -277,7 +331,7 @@ public extension X32State {
         if h.contains("teclado") { roles.append(.keys) }
         if h.contains("violão") { roles.append(.acoustic) }
         if h.contains("guitarra") { roles.append(.guitar) }
-        let found = channels.filter { c in
+        let found = allChannels.filter { c in
             guard let r = role(of: c) else { return false }
             return roles.contains(r) && !c.muted
         }
@@ -291,7 +345,7 @@ public extension X32State {
 
     /// Uma linha por canal em uso, para o relatório do Claude.
     var reportLines: [String] {
-        var out = channels.filter { !$0.muted && (!$0.name.isEmpty || $0.peakHoldDB > -60) }.map { c in
+        var out = allChannels.filter { !$0.muted && (!$0.name.isEmpty || $0.peakHoldDB > -60) }.map { c in
             let lvl = c.peakHoldDB > -100 ? String(format: "pico %.0f dBFS", c.peakHoldDB) : "sem sinal"
             let gr = c.compOn ? String(format: ", GR comp %.0f dB", c.compGRDB) : ""
             return "\(c.label): \(lvl)\(gr) · \(c.summary)"
@@ -316,9 +370,16 @@ public extension Diagnostics {
         }
         guard x.lastMeterUpdate != nil || x.parametersRead > 0 else { return [] }
 
-        for c in x.channels {
+        for c in x.allChannels {
             // 1) saturação na entrada (antes do fader): ganho de pré alto demais
-            if c.clipCount > 0 && c.peakHoldDB > -1 {
+            if c.clipCount > 0 && c.peakHoldDB > -1 && c.isAuxIn {
+                add(.critical, "\(c.label) saturando na entrada",
+                    String(format: "Medidor do Aux In em %.1f dBFS (%d vez(es) perto de 0).", c.peakHoldDB, c.clipCount),
+                    "Baixe o volume na origem (player/computador) ou o TRIM do Aux In até picos em −10…−6 dBFS.",
+                    Op(title: "\(c.label) (playback/computador) está estourando",
+                       action: "Baixe o volume no player ou no computador que manda o som pela USB (ou o TRIM do \(c.label) na X32) até o medidor parar de chegar no vermelho. Depois compense no fader.",
+                       check: "O medidor do Aux In não acende mais em vermelho."))
+            } else if c.clipCount > 0 && c.peakHoldDB > -1 {
                 add(.critical, "\(c.label) saturando na entrada",
                     String(format: "Medidor de entrada em %.1f dBFS (%d vez(es) perto de 0).", c.peakHoldDB, c.clipCount),
                     "Reduza o ganho de pré (headamp) até picos em −10…−6 dBFS.",

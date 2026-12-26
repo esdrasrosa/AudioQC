@@ -174,7 +174,7 @@ public enum DashboardPage {
       const list = [...d.channels].sort((a, b) => (b.selected - a.selected));
       for (const c of list) {
         const row = el("div", "ch" + (c.selected ? " sel" : ""));
-        row.append(el("div", "k", (emoji[c.role] || "") + " " + c.number));
+        row.append(el("div", "k", (emoji[c.role] || "") + " " + (c.short || c.number)));
         const n = el("div", "cn", c.name + (c.muted ? " (mute)" : "")); if (c.muted) n.style.color = "var(--dim)";
         if (c.selected) n.append(el("span", "badge", "SEL"));
         row.append(n);

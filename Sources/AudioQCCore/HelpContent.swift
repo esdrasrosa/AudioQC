@@ -50,6 +50,7 @@ public enum HelpContent {
         HelpSection(icon: "dot.radiowaves.left.and.right", emoji: "📡", title: "Aba Mesa: ler a X32 pela rede", paragraphs: [
             "Com o Mac na mesma rede da X32, clique em Procurar (ou digite o IP: na mesa, SETUP → network).",
             "O app mostra cada canal com nome, nível, redução do compressor e do gate, Lo Cut e EQ. Clique num canal (ou aperte SEL na mesa) para ver tudo o que está ativo nele e dicas para aquele instrumento.",
+            "Os Aux In (A1…A8) também aparecem: é por eles que costuma entrar o playback/mídia do computador pela USB. O app avisa se o playback chega alto ou baixo e diz para ajustar o volume do computador ou o TRIM do Aux In.",
             "Avisa o que só a mesa conta: canal saturando no ganho, voz sem Lo Cut, compressão pesada, master sem limitador.",
             "O AudioQC só LÊ a mesa: ele não muda nada nela.",
         ]),

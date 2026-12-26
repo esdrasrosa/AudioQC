@@ -330,7 +330,17 @@ private func x32Checks() {
     let linked = Diagnostics.stemFindings(bassUp, kind: .music, reference: refMap, linker: linker)
     expectTrue("DE/PARA: 'Baixo 6 dB acima' → 'Abaixe o fader do Canal 4 'BAIXO''",
                linked.contains { ($0.operatorAction ?? "").hasPrefix("Abaixe o fader do Canal 4 'BAIXO'") })
+    let aux7 = st.auxIns[6]
+    expectTrue("Aux In: leu 'PC PLAYBACK' no Aux In 7 (número 39) como playback",
+               aux7.name == "PC PLAYBACK" && aux7.number == 39 && st.role(of: aux7) == .playback && aux7.label == "Aux In 7 'PC PLAYBACK'")
+    expect("Aux In: medidor do Aux In 7 (dBFS)", aux7.meterDB, -2.0, 0.05)
+    let auxTips = ChannelAdvisor.tips(aux7, in: st).map(\.title)
+    expectTrue("Aux In: avisa playback alto e não pede Lo Cut/compressor que ele não tem",
+               auxTips.contains("Playback/computador alto demais") && !auxTips.contains { $0.contains("Lo Cut") || $0.contains("compressor") })
+    expectTrue("Aux In: resumo sem compressor/gate", !ChannelAdvisor.details(aux7).contains { $0.hasPrefix("Compressor") || $0.hasPrefix("Gate") })
+    expectTrue("DE/PARA: 'playback=39' liga o Aux In 7", ChannelMap.parse("playback=39").channels(for: .playback, in: st) == [39])
     let issues = DashboardStatus.issues(st, mixer: .x32)
+    expectTrue("Painel 'Problemas': inclui o Aux In do playback", issues.contains { $0.channel == "Aux In 7 'PC PLAYBACK'" })
     expectTrue("Painel 'Problemas': baixo crítico primeiro, BV comprimido e master sem limitador",
                issues.first?.channel == "Canal 4 'BAIXO'" && issues.first?.severity == "critical"
                && issues.contains { $0.channel == "Canal 2 'BV 1'" } && issues.contains { $0.channel == "MAIN LR" }

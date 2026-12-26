@@ -140,14 +140,14 @@ struct MixerView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
                         if showMap { ChannelMapView().padding(.bottom, 8) }
-                        if let n = shownChannel(x), let c = n == 0 ? x.main : x.channels.first(where: { $0.number == n }) {
+                        if let n = shownChannel(x), let c = x.channel(n) {
                             ChannelDetailView(channel: c, fromMixerSelect: n == x.selectedChannel && model.settings.x32FollowSelect && picked == nil) {
                                 picked = nil
                                 dismissedSelect = x.selectedChannel
                             }
                             .padding(.bottom, 6)
                         }
-                        ForEach(x.channels.filter { !$0.name.isEmpty || !$0.muted }) { c in
+                        ForEach(x.allChannels.filter { !$0.name.isEmpty || !$0.muted }) { c in
                             Button { picked = c.number } label: { ChannelRow(channel: c, highlighted: shownChannel(x) == c.number, role: x.role(of: c)) }
                                 .buttonStyle(.plain)
                         }
@@ -215,7 +215,7 @@ struct ChannelRow: View {
         let c = channel
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text(c.number == 0 ? "LR" : "\(c.number)").font(.caption.monospacedDigit().bold()).frame(width: 22, alignment: .trailing)
+                Text(c.shortNumber).font(.caption.monospacedDigit().bold()).frame(width: 26, alignment: .trailing)
                 Text(c.number == 0 ? "🔊" : role?.emoji ?? "·").frame(width: 18)
                 Text(c.name.isEmpty ? (c.number == 0 ? "MAIN LR" : "—") : c.name).font(.caption.bold()).frame(width: 90, alignment: .leading).lineLimit(1)
                 if c.muted { Text("MUTE").font(.caption2.bold()).foregroundStyle(.red) }

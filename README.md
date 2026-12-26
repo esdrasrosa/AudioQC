@@ -122,7 +122,8 @@ Para ver como fica sem a mesa nem o app: `swift run -c release audioqc painel ar
 
 Com o Mac na mesma rede da mesa (cabo na porta **ETHERNET** da X32, ou pelo mesmo roteador do X32-Mix/X32-Edit), abra a janela grande → aba **Mesa** → **Procurar** (ou digite o IP: na mesa, *SETUP → network*). O app passa a mostrar, para cada canal:
 
-- **nome** da fita (e reconhece *PASTOR*, *BV 1*, *VIOLÃO*, *BAIXO*, *KICK*… como voz, violão, baixo, bateria);
+- **nome** da fita (e reconhece *PASTOR*, *BV 1*, *VIOLÃO*, *BAIXO*, *KICK*, *PC/PLAYBACK*… como voz, violão, baixo, bateria, playback);
+- os **Aux In 1–8** (A1…A8), por onde costuma entrar o **playback/mídia do computador pela USB**, com nível, TRIM e EQ;
 - **nível de entrada** com pico, **redução do compressor e do gate**;
 - **Lo Cut, bandas de EQ alteradas, compressor** e o estado do **MAIN LR**.
 

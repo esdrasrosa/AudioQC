@@ -1,6 +1,15 @@
 # Mudanças
 
-## v0.1.0 — primeira versão de teste (beta)
+## v1.1 — versão para os técnicos testarem
+
+- **Aux In da X32**: lê os 8 Aux In (ex.: playback/mídia do computador pela USB) com nome, nível, TRIM, EQ e fader; avisa quando o playback chega alto ou baixo e diz para ajustar o volume do computador ou o TRIM; entra no DE/PARA (playback), no resumo por canal e no painel do celular (A1…A8).
+- **Painel no celular**: aba **Problemas** com os canais da mesa em anomalia, em letra grande, "há quanto tempo" e aviso (pisca/vibra) quando aparece um problema grave; o QR pode abrir direto nela.
+- **Resumo por canal** da X32 (tudo o que está ativo + dicas por instrumento), seguindo o **SEL** da mesa.
+- **DE/PARA** instrumento ↔ canal e **guitarra/piano** separados no Demucs (6 partes).
+- **Ajuda "Como funciona"** dentro do app; botões **📱 Celular**, **Tela cheia** e **Abrir na janela grande**.
+- Correções: botão **Fechar** não respondia na janelinha; abas **Instrumentos** e **Técnico** vazias na janelinha; janela grande centralizada com espaço em branco; alerta **L/R** falso com estéreo de música; relatório do Claude sem "ressonâncias" em música e sem falso "corte de codec".
+
+## v1.0 — primeira versão de teste (beta)
 
 - Medição em tempo real: LUFS M/S/I e LRA (BS.1770-4 / EBU R128), True Peak 4×, ruído, clipping, fase/correlação, balanço L/R, RTA 1/3 de oitava, zumbido 50/60 Hz, corte de codec.
 - Captura do sistema, de um app (Core Audio Taps) ou da placa de áudio, sem driver virtual.

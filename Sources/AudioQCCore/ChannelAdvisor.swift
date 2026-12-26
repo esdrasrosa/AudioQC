@@ -52,7 +52,9 @@ public enum ChannelAdvisor {
         }
         let f = c.faderDB
         out.append((c.muted ? "MUTE · " : "") + "Fader: " + (f.isFinite ? db(f) : "−∞"))
-        if c.number > 0 {
+        if c.isAuxIn {
+            out.append("Trim: " + db(c.trimDB) + " (Aux In não tem Lo Cut, compressor nem gate na X32)")
+        } else if c.number > 0 {
             out.append(c.hpOn ? "Lo Cut: ligado em \(hz(c.hpfHz)) (\(c.hpSlope) dB/oitava)" : "Lo Cut: desligado")
         }
         let names = c.bands.count == 6 ? ["Low", "Low 2", "Low Mid", "High Mid", "High 2", "High"] : ["Low", "Low Mid", "High Mid", "High"]
@@ -65,13 +67,15 @@ public enum ChannelAdvisor {
                 out.append("EQ \(i + 1) \(names[i]): \(b.typeName) · \(hz(b.frequencyHz))\(shape)\(q)" + (b.isNeutral ? " (sem efeito)" : ""))
             }
         }
-        if c.compOn {
+        if c.isAuxIn {
+            // sem dinâmica no Aux In
+        } else if c.compOn {
             out.append(String(format: "Compressor: ligado · thr %.0f dB · %@:1 · ataque %.0f ms · release %.0f ms · ganho +%.1f dB · reduzindo %.0f dB agora",
                               c.compThresholdDB, X32Channel.fmtRatio(c.compRatio), c.compAttackMs, c.compReleaseMs, c.compMakeupDB, c.compGRDB))
         } else {
             out.append("Compressor: desligado")
         }
-        if c.number > 0 {
+        if c.number > 0 && !c.isAuxIn {
             out.append(c.gateOn ? String(format: "Gate: ligado · thr %.0f dB · range %.0f dB · reduzindo %.0f dB agora", c.gateThresholdDB, c.gateRangeDB, c.gateGRDB)
                                 : "Gate: desligado")
         }
@@ -98,10 +102,13 @@ public enum ChannelAdvisor {
         }
 
         // nível de entrada (vale para todo canal em uso)
+        let gainKnob = c.isAuxIn ? "o volume no computador/player (ou o TRIM do Aux In)" : "o GAIN"
         if !c.muted && c.peakHoldDB > -3 {
-            add(.critical, "Ganho alto demais", "Os picos chegam perto de 0 dBFS: vai distorcer. Baixe o GAIN até picos entre −18 e −6 e compense no fader.")
+            add(.critical, c.isAuxIn ? "Playback/computador alto demais" : "Ganho alto demais",
+                "Os picos chegam perto de 0 dBFS: vai distorcer. Baixe \(gainKnob) até picos entre −18 e −6 e compense no fader.")
         } else if !c.muted && c.peakHoldDB > -100 && c.peakHoldDB < -40 {
-            add(.info, "Ganho baixo", "Com o instrumento tocando, os picos deveriam ficar entre −18 e −6. Suba o GAIN e baixe o fader para compensar.")
+            add(.info, c.isAuxIn ? "Playback/computador baixo" : "Ganho baixo",
+                "Com o som tocando, os picos deveriam ficar entre −18 e −6. Suba \(gainKnob) e baixe o fader para compensar.")
         }
         // EQ exagerado
         for (i, b) in c.bands.enumerated() where c.eqOn && b.gainDB > 6 && b.type != 0 && b.type != 5 {
@@ -115,6 +122,14 @@ public enum ChannelAdvisor {
 
         let role = x?.role(of: c) ?? ChannelRole.detect(c.name)
         func needHPF(_ minHz: Double, _ hzTarget: Double, _ why: String) {
+            if c.isAuxIn {
+                // Aux In não tem Lo Cut: o mesmo efeito sai da banda 1 do EQ em LCut
+                if !(c.eqOn && c.bands.first?.type == 0) {
+                    add(.info, "Corte os graves pela banda 1 do EQ (~\(hz(hzTarget)))", why + " No Aux In não há Lo Cut: use a banda Low em modo LCut.",
+                        eq: EQHint(.highPass, hzTarget, channel: label))
+                }
+                return
+            }
             if !c.hpOn || c.hpfHz < minHz {
                 add(.info, c.hpOn ? "Suba o Lo Cut para ~\(hz(hzTarget))" : "Ligue o Lo Cut em ~\(hz(hzTarget))", why,
                     eq: EQHint(.highPass, hzTarget, channel: label))
@@ -186,8 +201,12 @@ public enum ChannelAdvisor {
             }
         case .playback?:
             if c.compOn { add(.info, "Playback já vem mixado", "Normalmente não precisa de compressor: deixe desligado e ajuste só o fader.") }
+            if c.isAuxIn && !c.muted && c.peakHoldDB > -100 {
+                add(.info, "Volume do playback: um lugar só", "Deixe o volume do computador/player fixo (ex.: 80–100%) e ajuste pelo fader do \(c.label). Assim o nível não muda sem ninguém perceber.")
+            }
         case nil:
-            add(.info, "Diga ao app que instrumento é este canal", "Escolha no DE/PARA (aba Mesa) ou dê um nome ao canal na X32 (PASTOR, BAIXO, VIOLÃO, KICK…) para receber dicas específicas.")
+            add(.info, c.isAuxIn ? "Diga ao app o que entra neste Aux In" : "Diga ao app que instrumento é este canal",
+                "Escolha no DE/PARA (aba Mesa) ou dê um nome na X32 (PASTOR, BAIXO, VIOLÃO, KICK, PC/PLAYBACK…) para receber dicas específicas.")
         }
         if t.isEmpty { add(.ok, "Nada a mudar neste canal", "Os ajustes estão dentro do esperado para este tipo de canal.") }
         return t.sorted { $0.severity > $1.severity }

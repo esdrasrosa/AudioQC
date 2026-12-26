@@ -1,4 +1,4 @@
-**Primeira versão de teste (beta).** O AudioQC mede o áudio da live no Mac e diz, em português simples, o que mexer na mesa. Novidades em [CHANGELOG.md](https://github.com/esdrasrosa/AudioQC/blob/main/CHANGELOG.md); como usar em [docs/COMO-FUNCIONA.md](https://github.com/esdrasrosa/AudioQC/blob/main/docs/COMO-FUNCIONA.md).
+**Versão de teste (beta) para os técnicos.** O AudioQC mede o áudio da live no Mac e diz, em português simples, o que mexer na mesa. Novidades em [CHANGELOG.md](https://github.com/esdrasrosa/AudioQC/blob/main/CHANGELOG.md); como usar em [docs/COMO-FUNCIONA.md](https://github.com/esdrasrosa/AudioQC/blob/main/docs/COMO-FUNCIONA.md).
 
 ## Como instalar
 

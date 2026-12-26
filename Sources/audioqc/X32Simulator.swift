@@ -19,6 +19,13 @@ final class X32Simulator: @unchecked Sendable {
     /// Cenário: nome, Lo Cut ligado/freq, compressor, redução do comp (dB), nível de entrada (dBFS), mudo.
     struct Ch { var name: String; var hpOn = true; var hpf = 100.0; var comp = false; var compGR = 0.0; var level = -20.0; var muted = false
                 var eq2: (f: Double, g: Double, q: Double) = (500, 0, 2) }
+    /// Aux In 1…8: o 7 é o playback do computador pela USB, chegando quente.
+    let auxIns: [Ch] = {
+        var a = (1...8).map { _ in Ch(name: "", hpOn: false, hpf: 20, level: -120, muted: true) }
+        a[6] = Ch(name: "PC PLAYBACK", hpOn: false, hpf: 20, level: -2.0)
+        return a
+    }()
+
     let channels: [Ch] = {
         var c = (1...32).map { _ in Ch(name: "", hpOn: false, hpf: 20, level: -120, muted: true) }
         c[0] = Ch(name: "PASTOR", hpOn: false, hpf: 20, comp: true, compGR: 4, level: -18)        // voz sem Lo Cut
@@ -72,6 +79,17 @@ final class X32Simulator: @unchecked Sendable {
             default: return p.count >= 4 && p[2] == "eq" ? defaultEQ(p.last!) : .float(0)
             }
         }
+        if p.count >= 3, p[0] == "auxin", let n = Int(p[1]), (1...8).contains(n) {
+            let c = auxIns[n - 1]
+            switch p.dropFirst(2).joined(separator: "/") {
+            case "config/name": return .string(c.name)
+            case "mix/on": return .int(c.muted ? 0 : 1)
+            case "mix/fader": return .float(0.75)
+            case "preamp/trim": return .float(0.5)
+            case "eq/on": return .int(1)
+            default: return p.count == 5 && p[2] == "eq" ? defaultEQ(p[4]) : nil
+            }
+        }
         guard p.count >= 3, p[0] == "ch", let n = Int(p[1]), (1...32).contains(n) else { return nil }
         let c = channels[n - 1]
         switch p.dropFirst(2).joined(separator: "/") {
@@ -105,6 +123,17 @@ final class X32Simulator: @unchecked Sendable {
         case "g": return .float(0.5)
         default: return .float(X32.normLog(2, 10, 0.3))
         }
+    }
+
+    /// /meters/0: 32 entradas + 8 Aux In + 8 FX + 16 buses + 6 matrizes = 70 valores.
+    private func meters0Blob() -> Data {
+        var d = Data()
+        func le32(_ u: UInt32) { withUnsafeBytes(of: u.littleEndian) { d.append(contentsOf: $0) } }
+        le32(70)
+        for c in channels { le32(Float(c.muted ? 0 : pow(10, c.level / 20)).bitPattern) }
+        for a in auxIns { le32(Float(a.muted ? 0 : pow(10, a.level / 20)).bitPattern) }
+        for _ in 0..<30 { le32(Float(0).bitPattern) }
+        return d
     }
 
     private func metersBlob() -> Data {
@@ -162,6 +191,7 @@ final class X32Simulator: @unchecked Sendable {
             }
             if let mp = meterPeer, Date() < meterUntil, Date().timeIntervalSince(lastMeter) > 0.05 {
                 reply(OSCMessage("/meters/1", [.blob(metersBlob())]), to: mp)
+                reply(OSCMessage("/meters/0", [.blob(meters0Blob())]), to: mp)
                 lastMeter = Date()
             }
         }

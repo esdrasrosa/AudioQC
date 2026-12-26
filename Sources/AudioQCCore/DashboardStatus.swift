@@ -25,6 +25,8 @@ public struct DashboardStatus: Codable, Sendable {
 
     public struct Channel: Codable, Sendable {
         public var number: Int
+        /// "7", "A7" (Aux In 7) ou "LR".
+        public var short: String
         public var name: String
         public var muted: Bool
         public var meterDB: Double
@@ -90,8 +92,8 @@ public struct DashboardStatus: Codable, Sendable {
             }
             return Step(severity: s.severity.rawValue, problem: s.problem, action: s.text, check: s.check, mixer: lines)
         }
-        let channels: [Channel] = (x?.channels ?? []).filter { !$0.name.isEmpty || !$0.muted }.map { c in
-            Channel(number: c.number, name: c.name.isEmpty ? "Canal \(c.number)" : c.name, muted: c.muted,
+        let channels: [Channel] = (x?.allChannels ?? []).filter { !$0.name.isEmpty || !$0.muted }.map { c in
+            Channel(number: c.number, short: c.shortNumber, name: c.name.isEmpty ? c.label : c.name, muted: c.muted,
                     meterDB: (max(-90, c.meterDB) * 10).rounded() / 10, peakDB: (max(-90, c.peakHoldDB) * 10).rounded() / 10,
                     compGRDB: c.compOn ? (c.compGRDB * 10).rounded() / 10 : nil, summary: c.summary,
                     role: x?.role(of: c)?.label, selected: x?.selectedChannel == c.number,
@@ -120,7 +122,7 @@ public struct DashboardStatus: Codable, Sendable {
     /// Problemas por canal (só os importantes: aviso e crítico), do mais grave para o menos.
     public static func issues(_ x: X32State, mixer: MixerProfile) -> [Issue] {
         var out: [Issue] = []
-        for c in x.channels + [x.main] where c.number == 0 || !c.name.isEmpty || !c.muted {
+        for c in x.allChannels + [x.main] where c.number == 0 || !c.name.isEmpty || !c.muted {
             if c.number > 0 && c.muted { continue }
             for t in ChannelAdvisor.tips(c, in: x) where t.severity >= .warning {
                 var m: String?
@@ -131,7 +133,9 @@ public struct DashboardStatus: Codable, Sendable {
                                  title: t.title, action: t.detail, mixer: m, sinceSeconds: nil))
             }
         }
-        return out.sorted { ($0.severity == "critical" ? 0 : 1, $0.id) < ($1.severity == "critical" ? 0 : 1, $1.id) }
+        // críticos primeiro; depois por número (canais 1–32, Aux In, master por último)
+        func num(_ i: Issue) -> Int { let n = Int(i.id.split(separator: "|").first ?? "") ?? 0; return n == 0 ? 999 : n }
+        return out.sorted { ($0.severity == "critical" ? 0 : 1, num($0), $0.title) < ($1.severity == "critical" ? 0 : 1, num($1), $1.title) }
     }
 
     public func json() -> Data {

@@ -47,12 +47,12 @@ func runX32Command(_ args: [String]) -> Int32 {
         return 1
     }
     print("\n\(st.deviceName.isEmpty ? "X32" : st.deviceName) \(st.model) · firmware \(st.firmware) · \(st.parametersRead) parâmetros lidos\n")
-    for c in st.channels where !c.name.isEmpty || !c.muted {
+    for c in st.allChannels where !c.name.isEmpty || !c.muted {
         let role = st.role(of: c).map { " [\($0.label)]" } ?? ""
         let meter = c.peakHoldDB > -100 ? String(format: "%6.1f dBFS", c.peakHoldDB) : "    —     "
         let gr = c.compOn ? String(format: " GR comp %.0f dB", c.compGRDB) : ""
         let name = c.name.padding(toLength: 12, withPad: " ", startingAt: 0)
-        print(String(format: "%2d ", c.number) + name + (c.muted ? "(mudo) " : "") + meter + "  " + c.summary + gr + role)
+        print(c.shortNumber.padding(toLength: 4, withPad: " ", startingAt: 0) + name + (c.muted ? "(mudo) " : "") + meter + "  " + c.summary + gr + role)
     }
     print("MAIN LR: \(st.main.summary)")
     let findings = Diagnostics.mixerFindings(st, kind: .mixed)

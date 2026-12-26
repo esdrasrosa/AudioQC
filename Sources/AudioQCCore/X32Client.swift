@@ -129,6 +129,7 @@ public final class X32Client: @unchecked Sendable {
             if Date().timeIntervalSince(lastRenew) >= 9 {
                 send(X32.xremote)
                 send(X32.metersRequest)
+                send(X32.metersAuxRequest)
                 send(OSCMessage("/xinfo"))
                 send(OSCMessage("/-stat/selidx"))
                 lastRenew = Date()

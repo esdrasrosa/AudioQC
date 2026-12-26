@@ -23,12 +23,12 @@ public struct ChannelMap: Codable, Sendable, Equatable {
     public func channels(for role: ChannelRole, in x: X32State?) -> [Int] {
         if let m = manual[role.rawValue] { return m }
         guard let x else { return [] }
-        return x.channels.filter { !$0.muted && self.role(ofChannel: $0.number, name: $0.name) == role }.map(\.number)
+        return x.allChannels.filter { !$0.muted && self.role(ofChannel: $0.number, name: $0.name) == role }.map(\.number)
     }
 
     /// Define à mão os canais de um instrumento (nil = volta ao automático).
     public mutating func set(_ role: ChannelRole, channels: [Int]?) {
-        if let channels { manual[role.rawValue] = Array(Set(channels.filter { (1...X32.channelCount).contains($0) })).sorted() }
+        if let channels { manual[role.rawValue] = Array(Set(channels.filter { (1...X32.lastNumber).contains($0) })).sorted() }
         else { manual.removeValue(forKey: role.rawValue) }
     }
 
@@ -127,7 +127,7 @@ public struct ChannelLinker: Sendable {
     public func describe(_ numbers: [Int]) -> String? {
         guard !numbers.isEmpty else { return nil }
         let parts: [String] = numbers.prefix(4).map { n in
-            guard let c = mixer?.channels.first(where: { $0.number == n }) else { return "Canal \(n)" }
+            guard let c = mixer?.channel(n) else { return n > X32.channelCount ? "Aux In \(n - X32.channelCount)" : "Canal \(n)" }
             let f = c.faderDB
             let fader = numbers.count == 1 && f.isFinite ? String(format: " (fader hoje %@%.1f dB)", f >= 0 ? "+" : "−", abs(f)) : ""
             return c.label + fader
