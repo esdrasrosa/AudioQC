@@ -92,11 +92,23 @@ public enum DashboardPage {
       .sb>i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--acc)}
       .sb>b{position:absolute;top:-4px;width:10px;height:20px;margin-left:-5px;color:var(--text);font-size:12px;line-height:20px;text-align:center}
       .num{font-variant-numeric:tabular-nums}
+      .ctl{display:grid;gap:10px}
+      .ctl label{display:grid;gap:4px;font-size:.85rem;color:var(--dim)}
+      .ctl select,.ctl input[type=text],.ctl textarea{background:#0d1014;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit;width:100%}
+      .btns{display:flex;flex-wrap:wrap;gap:8px}
+      .btn{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px 14px;font:600 .95rem system-ui;cursor:pointer;text-decoration:none}
+      .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+      .btn.red{background:#ff453a22;border-color:var(--crit);color:var(--crit)}
+      .btn:disabled{opacity:.5;cursor:default}
+      .msg{font-size:.9rem;color:var(--dim);min-height:1.2em}
+      .chk{display:flex!important;gap:8px;align-items:center;color:var(--text)!important}
+      .urls div{font-family:ui-monospace,Consolas,monospace;font-size:.85rem;word-break:break-all;user-select:all}
       [data-tab]{display:none}
       [hidden]{display:none!important}
       body[data-on="resumo"] [data-tab~="resumo"],body[data-on="problemas"] [data-tab~="problemas"],body[data-on="canais"] [data-tab~="canais"],
       body[data-on="rta"] [data-tab~="rta"],body[data-on="tecnico"] [data-tab~="tecnico"],body[data-on="referencia"] [data-tab~="referencia"],
       body[data-on="instrumentos"] [data-tab~="instrumentos"]{display:block}
+      body[data-on="controles"] [data-tab~="controles"]{display:grid}
       @media (max-width:420px){.row{grid-template-columns:repeat(3,1fr)}.hide-s{display:none}}
     </style>
     </head>
@@ -111,8 +123,9 @@ public enum DashboardPage {
         <button data-t="tecnico">Técnico</button>
         <button data-t="referencia">Referência</button>
         <button data-t="instrumentos">Instrumentos</button>
+        <button data-t="controles" hidden>⚙ Controles</button>
       </nav>
-      <section class="card" data-tab="resumo problemas canais rta tecnico referencia instrumentos">
+      <section class="card" data-tab="resumo problemas canais rta tecnico referencia instrumentos controles">
         <div id="status"><div id="dot"></div><div><div id="headline">Conectando…</div><div id="volume"></div></div></div>
       </section>
 
@@ -149,6 +162,49 @@ public enum DashboardPage {
       <section class="card" data-tab="referencia"><h2 id="refTitle">Referência</h2><div id="refBox"></div></section>
       <section class="card" data-tab="instrumentos"><h2 id="stTitle">Instrumentos</h2><div id="stBox"></div></section>
 
+      <section class="card ctl" data-tab="controles">
+        <h2>Medição</h2>
+        <div class="btns"><button class="btn pri" id="cStart">▶ Iniciar</button><button class="btn" id="cStop">■ Parar</button><button class="btn" id="cReset">↺ Zerar</button></div>
+        <label>Fonte de áudio (o que vai para a live)<select id="cInput"></select></label>
+        <label>Alvo de volume<select id="cTarget"></select></label>
+        <label>Tipo de conteúdo<select id="cKind"></select></label>
+        <label>Linguagem das dicas<select id="cAud"><option>Operador da live (linguagem simples)</option><option>Técnico de áudio</option></select></label>
+        <div class="msg" id="cMsg1"></div>
+      </section>
+      <section class="card ctl" data-tab="controles">
+        <h2>Mesa de som</h2>
+        <label>Minha mesa<select id="cMixer"></select></label>
+        <label>IP da X32/M32 (na mesa: SETUP → network)<input type="text" id="cHost" placeholder="192.168.0.64"></label>
+        <div class="btns"><button class="btn pri" id="cX32">Conectar</button><button class="btn" id="cX32Off">Desconectar</button><button class="btn" id="cX32Find">Procurar na rede</button></div>
+        <label class="chk"><input type="checkbox" id="cX32Auto"> Conectar sozinho ao abrir</label>
+        <div class="msg" id="cX32Status"></div>
+        <label>DE/PARA (em que canal está cada instrumento; vazio = automático pelo nome)<input type="text" id="cMap" placeholder="voz=1,2 baixo=4 guitarra=7 playback=39"></label>
+        <div class="btns"><button class="btn" id="cMapSave">Salvar DE/PARA</button></div>
+        <div class="msg">Aux In 1–8 são os números 33–40 (ex.: playback no Aux In 7 = playback=39).</div>
+      </section>
+      <section class="card ctl" data-tab="controles">
+        <h2>Referência e instrumentos</h2>
+        <label>Nome da referência<input type="text" id="cRefName" placeholder="Culto bom 29/12"></label>
+        <div class="btns"><button class="btn" id="cRefSave">⭐ Salvar som atual como referência</button><button class="btn red" id="cRefDel">Remover</button></div>
+        <div class="msg" id="cRefInfo"></div>
+        <div class="btns"><button class="btn" id="cStems">🎸 Analisar instrumentos (últimos 30 s)</button></div>
+        <label class="chk"><input type="checkbox" id="cSix"> Separar também guitarra e piano (mais lento)</label>
+        <div class="msg" id="cStemInfo"></div>
+      </section>
+      <section class="card ctl" data-tab="controles">
+        <h2>Claude</h2>
+        <label>Setup da live (mesa, canais, instrumentos) — o Claude usa para citar canais<textarea id="cSetup" rows="3" placeholder="Mesa X32 → USB → OBS. Canais: 1 voz pastor, 2 back, 3 violão, 4 baixo…"></textarea></label>
+        <div class="btns"><button class="btn" id="cSetupSave">Salvar setup</button><button class="btn pri" id="cClaude">📋 Copiar para o Claude</button><a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir claude.ai</a></div>
+        <div class="msg" id="cClaudeMsg"></div>
+      </section>
+      <section class="card ctl" data-tab="controles">
+        <h2>Painel no celular</h2>
+        <div class="msg">No celular (mesma rede), aponte a câmera para o código ou abra o endereço. Para cair direto nos problemas, acrescente #problemas no fim.</div>
+        <canvas id="cQR" height="220" style="width:220px;max-width:220px;background:#fff" hidden></canvas>
+        <div class="urls" id="cUrls"></div>
+        <div class="msg" id="cViewers"></div>
+      </section>
+
       <footer id="foot">AudioQC · painel só de leitura</footer>
     </main>
     <script>
@@ -163,7 +219,7 @@ public enum DashboardPage {
     let lastOk = 0, last = null;
 
     // ---------- abas (#resumo, #problemas, … dá para salvar o link já na aba certa) ----------
-    const tabs = ["resumo", "problemas", "canais", "rta", "tecnico", "referencia", "instrumentos"];
+    const tabs = ["resumo", "problemas", "canais", "rta", "tecnico", "referencia", "instrumentos", "controles"];
     function setTab(t) {
       if (!tabs.includes(t)) t = "resumo";
       document.body.dataset.on = t;
@@ -432,8 +488,93 @@ public enum DashboardPage {
         $("rtaInfo").textContent = info;
         renderTech(d, D); renderRef(D); renderStems(D);
       }
-      $("foot").textContent = "AudioQC · " + (d.source || "") + " · painel só de leitura";
+      $("foot").textContent = "AudioQC · " + (d.source || "") + (isLocalPC ? " · controles deste computador na aba ⚙" : " · painel só de leitura");
     }
+
+    // ---------- controles (só aparecem no próprio computador) ----------
+    let ctlFetching = false, isLocalPC = false;
+    async function api(path, body) {
+      const r = await fetch(path + "?k=" + encodeURIComponent(key), body ? {method: "POST", headers: {"X-AudioQC": "1", "Content-Type": "application/json"}, body: JSON.stringify(body)} : {headers: {"X-AudioQC": "1"}, cache: "no-store"});
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    }
+    function fill(sel, items, cur) {   // items: [[valor, texto]]
+      if (document.activeElement === sel) return;
+      sel.replaceChildren();
+      for (const [v, t] of items) { const o = el("option", null, t); o.value = v; if (v === cur) o.selected = true; sel.append(o); }
+    }
+    function setIfIdle(input, v) { if (document.activeElement !== input) input.value = v || ""; }
+    function renderControls(st) {
+      $("cStart").disabled = st.running; $("cStop").disabled = !st.running;
+      fill($("cInput"), st.inputs.map(i => [i.id, (i.kind === "sistema" ? "🔊 " : i.kind === "entrada" ? "🎙 " : "📄 ") + i.name + (i.isDefault ? " (padrão)" : "")]), st.inputID || (st.inputs.find(i => i.isDefault) || {}).id);
+      fill($("cTarget"), st.targets.map(t => [t, t]), st.targetName);
+      fill($("cKind"), st.kinds.map(k => [k, k]), st.kind);
+      if (document.activeElement !== $("cAud")) $("cAud").value = st.audience;
+      fill($("cMixer"), st.mixers.map(m => [m[0], m[1]]), st.mixerID);
+      setIfIdle($("cHost"), st.x32Host);
+      $("cX32Auto").checked = st.x32AutoConnect;
+      $("cX32Status").textContent = "Mesa: " + st.x32Status;
+      setIfIdle($("cMap"), st.channelMap);
+      $("cRefInfo").textContent = st.referenceName ? "Comparando com: " + st.referenceName : "Sem referência.";
+      $("cSix").checked = st.demucsSixStems;
+      $("cStems").disabled = st.stemBusy || !st.running;
+      $("cStemInfo").textContent = !st.demucsInstalled ? "Demucs não instalado (instalador que vem com o AudioQC)." : (st.stemStatus || "");
+      setIfIdle($("cSetup"), st.setup);
+      const u = $("cUrls"); u.replaceChildren();
+      for (const x of st.phoneURLs) u.append(el("div", null, x));
+      if (!st.phoneURLs.length) u.append(el("div", null, "Este computador não está em nenhuma rede."));
+      $("cViewers").textContent = st.viewers ? st.viewers + " aparelho(s) com o painel aberto" : "Nenhum aparelho com o painel aberto.";
+      if (st.qr && st.qr.length) { $("cQR").hidden = false; drawQR(st.qr); }
+    }
+    function drawQR(m) {
+      const c = $("cQR"), n = m.length, q = 4, size = 220, cell = size / (n + 2 * q);
+      c.width = size; c.height = size; c.style.height = size + "px";
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, size, size); g.fillStyle = "#000";
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m[y][x] === "1") g.fillRect(Math.floor((x + q) * cell), Math.floor((y + q) * cell), Math.ceil(cell), Math.ceil(cell));
+    }
+    async function loadControls() {
+      if (ctlFetching) return; ctlFetching = true;
+      try {
+        const st = await api("/api/state");
+        document.querySelector('#tabs button[data-t="controles"]').hidden = false;
+        isLocalPC = true;
+        renderControls(st);
+      } catch (e) { /* outro aparelho: sem controles */ }
+      ctlFetching = false;
+    }
+    async function act(action, value, msgEl) {
+      try {
+        const r = await api("/api/control", {action, value: value == null ? null : String(value)});
+        renderControls(r.state);
+        if (msgEl) msgEl.textContent = r.message || (r.ok ? "Feito." : "Não deu certo.");
+        return r;
+      } catch (e) { if (msgEl) msgEl.textContent = "Sem resposta do AudioQC."; }
+    }
+    $("cStart").onclick = () => act("start", null, $("cMsg1"));
+    $("cStop").onclick = () => act("stop", null, $("cMsg1"));
+    $("cReset").onclick = () => act("reset", null, $("cMsg1"));
+    $("cInput").onchange = e => act("input", e.target.value, $("cMsg1"));
+    $("cTarget").onchange = e => act("target", e.target.value, $("cMsg1"));
+    $("cKind").onchange = e => act("kind", e.target.value, $("cMsg1"));
+    $("cAud").onchange = e => act("audience", e.target.value, $("cMsg1"));
+    $("cMixer").onchange = e => act("mixer", e.target.value, $("cX32Status"));
+    $("cX32").onclick = () => act("x32Connect", $("cHost").value, $("cX32Status"));
+    $("cX32Off").onclick = () => act("x32Disconnect", null, $("cX32Status"));
+    $("cX32Find").onclick = () => { $("cX32Status").textContent = "Procurando…"; act("x32Discover", null, $("cX32Status")); };
+    $("cX32Auto").onchange = e => act("x32AutoConnect", e.target.checked ? "1" : "0");
+    $("cMapSave").onclick = () => act("channelMap", $("cMap").value, $("cX32Status"));
+    $("cRefSave").onclick = () => act("saveReference", $("cRefName").value, $("cRefInfo"));
+    $("cRefDel").onclick = () => act("clearReference", null, $("cRefInfo"));
+    $("cStems").onclick = () => act("analyzeStems", null, $("cStemInfo"));
+    $("cSix").onchange = e => act("demucsSixStems", e.target.checked ? "1" : "0");
+    $("cSetupSave").onclick = () => act("setup", $("cSetup").value, $("cClaudeMsg"));
+    $("cClaude").onclick = async () => {
+      const r = await act("claudeText", null, $("cClaudeMsg"));
+      if (r && r.ok && r.text) {
+        try { await navigator.clipboard.writeText(r.text); $("cClaudeMsg").textContent = "Copiado! Abra o claude.ai e cole (Ctrl+V)."; }
+        catch (e) { $("cClaudeMsg").textContent = "Não consegui copiar sozinho: selecione o texto abaixo e copie."; const t = el("textarea"); t.value = r.text; t.rows = 6; $("cClaudeMsg").append(t); }
+      }
+    };
 
     async function tick() {
       try {
@@ -448,6 +589,8 @@ public enum DashboardPage {
     window.addEventListener("resize", () => last && render(last));
     tick();
     setInterval(tick, 1000);
+    loadControls();
+    setInterval(() => { if (document.body.dataset.on === "controles") loadControls(); }, 2500);
     </script>
     </body>
     </html>

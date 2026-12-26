@@ -41,6 +41,13 @@ if CommandLine.arguments.dropFirst().first == "ajuda" {
     print(HelpContent.markdown, terminator: "")
     exit(0)
 }
+if CommandLine.arguments.dropFirst().first == "qr", CommandLine.arguments.count > 2 {
+    for r in QRCode.rows(CommandLine.arguments[2]) { print(r) }
+    exit(0)
+}
+if CommandLine.arguments.dropFirst().first == "motor" {
+    exit(runMotorCommand(Array(CommandLine.arguments.dropFirst())))
+}
 if CommandLine.arguments.dropFirst().first == "painel" {
     exit(runPainelCommand(Array(CommandLine.arguments.dropFirst())))
 }

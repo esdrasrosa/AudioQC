@@ -13,7 +13,9 @@ var products: [Product] = [
 var targets: [Target] = [
     .target(name: "AudioQCCore"),
     .target(name: "AudioQCAI", dependencies: ["AudioQCCore"]),
-    .executableTarget(name: "audioqc", dependencies: ["AudioQCCore", "AudioQCAI"]),
+    // motor sem janelas (medição + mesa + interface web com controles): roda no Windows e no Linux
+    .target(name: "AudioQCEngine", dependencies: ["AudioQCCore", "AudioQCAI"]),
+    .executableTarget(name: "audioqc", dependencies: ["AudioQCCore", "AudioQCAI", "AudioQCEngine"]),
     .testTarget(name: "AudioQCCoreTests", dependencies: ["AudioQCCore", "AudioQCAI"]),
 ]
 
