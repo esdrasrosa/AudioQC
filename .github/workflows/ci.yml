@@ -7,6 +7,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# só leitura: pull requests de fora não podem escrever no repositório nem nas releases
+permissions:
+  contents: read
+
 jobs:
   macos:
     runs-on: macos-15
