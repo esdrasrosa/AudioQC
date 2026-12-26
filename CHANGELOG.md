@@ -1,5 +1,12 @@
 # Mudanças
 
+## v1.0.2 — Windows (beta) e interface completa no navegador
+
+- **AudioQC para Windows (beta)**: `AudioQC-…-Windows.zip` com AudioQC.exe; mede o **som do computador** (o que vai para a live) ou a entrada da placa/mesa; a interface abre no navegador.
+- **Interface completa no navegador** (Windows, Mac, celular e tablet): Resumo com gráfico de volume, Problemas, Canais, **RTA** (setas ▲▼ e bandas da mesa), **Técnico**, **Referência** e **Instrumentos**.
+- **Aba ⚙ Controles** (só no próprio computador): iniciar/parar, fonte, alvo, mesa X32, DE/PARA, referência, instrumentos, setup e Copiar para o Claude; **QR code** para o celular.
+- Instalador do Demucs para Windows (`instalar-demucs.ps1`).
+
 ## v1.0.1 — versão para os técnicos testarem
 
 - **Aux In da X32**: lê os 8 Aux In (ex.: playback/mídia do computador pela USB) com nome, nível, TRIM, EQ e fader; avisa quando o playback chega alto ou baixo e diz para ajustar o volume do computador ou o TRIM; entra no DE/PARA (playback), no resumo por canal e no painel do celular (A1…A8).
