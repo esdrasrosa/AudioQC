@@ -8,6 +8,7 @@ Feito para **lives de igrejas e eventos**, onde quem cuida da transmissão nem s
 ![macOS 14.2+](https://img.shields.io/badge/macOS-14.2%2B-blue)
 ![Intel e Apple Silicon](https://img.shields.io/badge/Intel%20%2B%20Apple%20Silicon-universal-blue)
 ![Status: beta](https://img.shields.io/badge/status-beta%20em%20valida%C3%A7%C3%A3o-orange)
+[![Licença: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-green)](LICENSE)
 
 <img src="docs/img/painel-celular.png" alt="Painel do AudioQC no celular: semáforo, volume e o que fazer" width="300" align="right">
 
@@ -277,3 +278,8 @@ scripts/build-app.sh      monta e assina build/AudioQC.app
 - Apple — *Capturing system audio with Core Audio taps*.
 - ITU-R BS.1770-4, EBU R128, EBU Tech 3341/3342; libebur128 (fórmulas do K-weighting para qualquer taxa).
 - Os demais repositórios citados no pedido (`prism`, `hear-yourself`, `KMeter-macOS`, `claude-code-meter`, `claude-meter`) não foram consultados nem usados neste código.
+
+## Licença
+
+AudioQC é software livre sob a [Licença Apache 2.0](LICENSE): pode usar, modificar e distribuir, inclusive comercialmente, mantendo o aviso de copyright e o arquivo [NOTICE](NOTICE). Behringer, X32, Midas, Soundcraft e Ui24R são marcas de seus donos; o projeto não é afiliado a eles.
+

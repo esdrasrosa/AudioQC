@@ -1,0 +1,16 @@
+AudioQC
+Copyright 2026 Esdras Rosa
+
+Este produto é distribuído sob a Licença Apache, Versão 2.0 (arquivo LICENSE).
+
+Créditos e componentes de terceiros
+-----------------------------------
+- Demucs (Meta / Alexandre Défossez, licença MIT) é usado como programa externo
+  para separar instrumentos; não faz parte deste código e é instalado à parte
+  pelo script scripts/install-demucs.sh, junto com o PyTorch (licença BSD).
+- Os endereços e faixas de valores do protocolo OSC da Behringer X32/M32 foram
+  conferidos na documentação "Unofficial X32/M32 OSC Remote Protocol", de
+  Patrick-Gilles Maillot, e no projeto python-x32. Nenhum código desses
+  projetos foi copiado.
+- Behringer, X32, Midas, M32, Soundcraft e Ui24R são marcas de seus
+  respectivos donos. O AudioQC não é afiliado a nenhum deles.
