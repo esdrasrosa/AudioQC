@@ -293,6 +293,7 @@ struct SidePanel: View {
                 AIPanel(maxHeight: .infinity)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var current: Int { tab == -1 ? (model.settings.audience == .operador ? 0 : 2) : tab }
@@ -360,12 +361,15 @@ struct MainWindowView: View {
                             .font(.caption.monospaced())
                     }
                 }.padding()
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            .frame(minWidth: 460)
+            .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
             SidePanel()
                 .padding()
-            .frame(minWidth: 420, idealWidth: 520)
+                .frame(minWidth: 420, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        // a janela ocupa o espaço todo, com o conteúdo a partir do topo (sem centralizar quando uma aba é curta)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 #endif
