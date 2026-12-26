@@ -235,6 +235,7 @@ struct PopoverView: View {
                 Spacer()
                 Menu {
                     Button("Abrir janela grande") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+                    Button("Painel no celular (QR code)…") { openWindow(id: "celular"); NSApp.activate(ignoringOtherApps: true) }
                     Button("Como funciona…") { openWindow(id: "ajuda"); NSApp.activate(ignoringOtherApps: true) }
                     Button("Salvar últimos 30 s (WAV)") { model.exportRecentAudio() }
                     Button("Copiar relatório JSON") { model.copyReportJSON() }
@@ -299,6 +300,22 @@ struct SidePanel: View {
     private var current: Int { tab == -1 ? (model.settings.audience == .operador ? 0 : 2) : tab }
 }
 
+/// Abre a tela do painel no celular (QR code); mostra quantos aparelhos estão vendo.
+struct CelularButton: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button {
+            openWindow(id: "celular")
+            NSApp.activate(ignoringOtherApps: true)
+        } label: {
+            Label(model.dashboard == nil ? "Celular" : "Celular (\(model.dashboardViewers))", systemImage: "iphone")
+        }
+        .help("Painel no celular: QR code para ver no celular ou tablet")
+    }
+}
+
 /// Botão visível para fechar o app (o AudioQC fica na barra de menus, então fechar a janela não o encerra).
 struct QuitButton: View {
     @EnvironmentObject var model: AppModel
@@ -337,11 +354,7 @@ struct MainWindowView: View {
                         Spacer()
                         Button(model.isRunning ? "Parar" : "Iniciar") { model.toggle() }
                         Button("Zerar") { model.resetMeasurement() }
-                        if model.dashboard != nil {
-                            Label("\(model.dashboardViewers)", systemImage: "iphone")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .help("Aparelhos com o painel aberto (Preferências → Celular)")
-                        }
+                        CelularButton()
                         HelpButton(compact: false)
                         QuitButton(compact: false)
                     }

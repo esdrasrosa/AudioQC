@@ -59,7 +59,7 @@ public enum HelpContent {
             "Com isso as dicas citam o canal certo: 'abaixe o fader do Canal 4 BAIXO cerca de 6 dB'.",
         ]),
         HelpSection(icon: "iphone", emoji: "📱", title: "Painel no celular", paragraphs: [
-            "Em Preferências → Celular, ligue o painel e aponte a câmera do celular para o QR code.",
+            "Clique no botão 📱 Celular da janela grande (ou ⋯ → Painel no celular), ligue o painel e aponte a câmera do celular para o QR code. A mesma tela fica em Preferências → Celular.",
             "Qualquer celular, tablet ou PC na mesma rede vê o semáforo, o volume, o que fazer e os canais da mesa, sem instalar nada.",
             "O painel é só leitura e precisa do código que vai no QR. O AudioQC tem que estar aberto no computador.",
         ]),

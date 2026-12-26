@@ -22,6 +22,12 @@ struct AudioQCApp: App {
                 .frame(minWidth: 900, minHeight: 640)
         }
 
+        Window("Painel no celular", id: "celular") {
+            DashboardSettingsView()
+                .environmentObject(model)
+                .frame(minWidth: 520, minHeight: 420)
+        }
+
         Window("Como funciona o AudioQC", id: "ajuda") {
             HelpView()
                 .frame(minWidth: 560, minHeight: 520)

@@ -107,7 +107,7 @@ O RTA mostra as zonas das bandas da mesa ao fundo e marca com ▲▼ onde subir 
 
 ### Painel no celular (navegador)
 
-Em **Preferências → Celular**, ligue **Painel no celular** e aponte a câmera do celular para o **QR code**. Qualquer celular (iPhone ou Android), tablet ou PC com Windows **na mesma rede** abre o painel no navegador, sem instalar nada:
+Clique no botão **📱 Celular** da janela grande (ou **⋯ → Painel no celular**), ligue o painel e aponte a câmera do celular para o **QR code**. Qualquer celular (iPhone ou Android), tablet ou PC com Windows **na mesma rede** abre o painel no navegador, sem instalar nada:
 
 - semáforo 🟢🟡🔴 com a frase do Operador e o volume agora × alvo;
 - os passos "faça agora", com o ajuste na mesa e o estado atual dos canais citados;

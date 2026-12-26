@@ -78,6 +78,8 @@ struct DashboardSettingsView: View {
     var body: some View {
         Form {
             Section("Painel no celular") {
+                Text("Abra esta tela pelo botão 📱 Celular da janela grande ou em ⋯ → Painel no celular.")
+                    .font(.caption2).foregroundStyle(.secondary)
                 Toggle("Ligar o painel na rede local", isOn: Binding(get: { model.settings.dashboardEnabled },
                                                                     set: { model.setDashboard(enabled: $0) }))
                 Text("Qualquer celular, tablet ou computador no mesmo Wi-Fi abre o painel no navegador: semáforo, volume, o que fazer e os canais da mesa. É só leitura: ninguém muda nada por ele.")
