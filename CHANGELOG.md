@@ -1,6 +1,6 @@
 # Mudanças
 
-## v1.1 — versão para os técnicos testarem
+## v1.0.1 — versão para os técnicos testarem
 
 - **Aux In da X32**: lê os 8 Aux In (ex.: playback/mídia do computador pela USB) com nome, nível, TRIM, EQ e fader; avisa quando o playback chega alto ou baixo e diz para ajustar o volume do computador ou o TRIM; entra no DE/PARA (playback), no resumo por canal e no painel do celular (A1…A8).
 - **Painel no celular**: aba **Problemas** com os canais da mesa em anomalia, em letra grande, "há quanto tempo" e aviso (pisca/vibra) quando aparece um problema grave; o QR pode abrir direto nela.
