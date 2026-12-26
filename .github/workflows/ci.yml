@@ -45,8 +45,8 @@ jobs:
       - name: Instala o Swift
         uses: compnerd/gha-setup-swift@main
         with:
-          branch: swift-6.1-release
-          tag: 6.1-RELEASE
+          swift-version: swift-6.1-release
+          swift-build: 6.1-RELEASE
       - name: Versão do Swift
         run: swift --version
       - name: Compila (núcleo, linha de comando e AudioQC para Windows)

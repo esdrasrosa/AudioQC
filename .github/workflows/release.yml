@@ -73,8 +73,8 @@ jobs:
       - name: Instala o Swift
         uses: compnerd/gha-setup-swift@main
         with:
-          branch: swift-6.1-release
-          tag: 6.1-RELEASE
+          swift-version: swift-6.1-release
+          swift-build: 6.1-RELEASE
       - name: Autoteste
         run: swift run -c release audioqc selftest
       - name: Empacota

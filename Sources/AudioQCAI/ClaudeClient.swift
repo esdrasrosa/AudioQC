@@ -121,7 +121,7 @@ public final class ClaudeClient: @unchecked Sendable {
             try? inPipe.fileHandleForWriting.close()
             let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
             p.waitUntilExit()
-            while !errReader.isFinished { usleep(1000) }
+            while !errReader.isFinished { Thread.sleep(forTimeInterval: 0.001) }
             let out = String(data: outData, encoding: .utf8) ?? ""
             let err = String(data: errBox.data, encoding: .utf8) ?? ""
             guard p.terminationStatus == 0, !out.isEmpty else {
