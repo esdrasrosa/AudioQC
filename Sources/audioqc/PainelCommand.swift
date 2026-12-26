@@ -4,7 +4,7 @@ import AudioQCCore
 /// audioqc painel <arquivo.wav> [--porta 8320] [--mesa x32|ui24r|analogica3] [--x32-sim] [--chave abc]
 /// Toca o arquivo em tempo real pelo motor de medição e serve o painel do celular (demonstração/teste).
 func runPainelCommand(_ args: [String]) -> Int32 {
-    setvbuf(stdout, nil, _IOLBF, 0)   // mostra o link na hora, mesmo redirecionado
+    enableLineBufferedOutput()   // mostra o link na hora, mesmo redirecionado
     func opt(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
     guard args.count >= 2, !args[1].hasPrefix("--") else {
         print("uso: audioqc painel <arquivo.wav> [--porta 8320] [--mesa x32] [--x32-sim] [--chave codigo]")

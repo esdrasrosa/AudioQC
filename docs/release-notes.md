@@ -8,10 +8,12 @@
 
 Passo a passo completo e solução de problemas: [docs/INSTALAR.md](https://github.com/esdrasrosa/AudioQC/blob/main/docs/INSTALAR.md). Para ajudar a validar: [docs/VALIDACAO.md](https://github.com/esdrasrosa/AudioQC/blob/main/docs/VALIDACAO.md).
 
-Requer macOS 14.2+ · Intel e Apple Silicon (app universal).
+Mac: macOS 14.2+ · Intel e Apple Silicon (app universal).
+**Windows (beta):** baixe **AudioQC-…-Windows.zip**, extraia numa pasta e abra **AudioQC.exe**: a interface abre no navegador (veja o LEIA-ME.txt dentro do zip). Windows 10/11 64 bits.
 
 **Arquivos**
-- `AudioQC-…-macOS.zip`: o app.
+- `AudioQC-…-macOS.zip`: o app para Mac.
+- `AudioQC-…-Windows.zip`: o AudioQC para Windows (beta).
 - `audioqc-cli-…-macOS.zip`: linha de comando para analisar arquivos WAV (opcional).
 - `install-demucs.sh`: instalador do Demucs (o app já traz esse script; botão na aba Instrumentos).
 - `SHA256SUMS.txt`: somas de verificação.

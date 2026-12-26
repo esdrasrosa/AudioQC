@@ -32,6 +32,10 @@ O áudio é medido no próprio computador e **não vai para a internet**.
 
 ## Baixar e instalar
 
+**Windows (beta):** baixe **`AudioQC-…-Windows.zip`** na [última versão](https://github.com/esdrasrosa/AudioQC/releases/latest), extraia numa pasta e abra **AudioQC.exe**. A interface completa abre no navegador (com a aba ⚙ Controles), e o celular acessa pelo QR code. Mede o **som do computador** (o que vai para a live) ou a entrada da placa/mesa. Detalhes no `LEIA-ME.txt` do zip.
+
+**Mac:**
+
 **[⬇ Baixar a última versão](https://github.com/esdrasrosa/AudioQC/releases/latest)**: arquivo `AudioQC-…-macOS.zip`, macOS 14.2+, Intel ou Apple Silicon. Abra o zip, arraste para **Aplicativos** e, na primeira vez, libere em **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**.
 
 - Passo a passo e problemas comuns: **[docs/INSTALAR.md](docs/INSTALAR.md)**

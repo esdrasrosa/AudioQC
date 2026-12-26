@@ -19,6 +19,27 @@ var targets: [Target] = [
     .testTarget(name: "AudioQCCoreTests", dependencies: ["AudioQCCore", "AudioQCAI"]),
 ]
 
+#if !os(macOS)
+// AudioQC para Windows (também compila no Linux): motor + captura pelo miniaudio + interface no navegador.
+products.append(.executable(name: "AudioQCWin", targets: ["AudioQCWin"]))
+targets.append(.target(
+    name: "CMiniaudio",
+    path: "Sources/CMiniaudio",
+    exclude: ["miniaudio.h"],
+    cSettings: [.unsafeFlags(["-w"])],      // o miniaudio gera muitos avisos inofensivos
+    linkerSettings: [
+        .linkedLibrary("dl", .when(platforms: [.linux])),
+        .linkedLibrary("pthread", .when(platforms: [.linux])),
+        .linkedLibrary("m", .when(platforms: [.linux])),
+        .linkedLibrary("ole32", .when(platforms: [.windows])),
+    ]
+))
+targets.append(.executableTarget(
+    name: "AudioQCWin",
+    dependencies: ["AudioQCCore", "AudioQCEngine", "CMiniaudio"]
+))
+#endif
+
 #if os(macOS)
 products.append(.executable(name: "AudioQCApp", targets: ["AudioQCApp"]))
 // Rode pelo scripts/build-app.sh: ele empacota um .app com Info.plist

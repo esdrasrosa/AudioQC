@@ -1,0 +1,29 @@
+AudioQC para Windows (beta)
+===========================
+
+O AudioQC mede o som que vai para a live e diz, em português simples,
+o que mexer na mesa. A interface abre no navegador.
+
+COMO USAR
+1. Deixe esta pasta num lugar fixo (ex.: Documentos\AudioQC). Não rode de dentro do zip.
+2. Dê dois cliques em AudioQC.exe.
+   - Se aparecer "O Windows protegeu o computador": clique em "Mais informações"
+     e depois em "Executar assim mesmo" (o AudioQC ainda não tem assinatura paga).
+   - Se o Firewall perguntar, marque "Redes privadas" e clique em "Permitir acesso"
+     (é o que deixa o celular abrir o painel).
+3. Abre uma janela preta (pode minimizar) e o navegador com o AudioQC.
+   Para fechar o AudioQC, feche a janela preta.
+4. Na aba "Controles", em "Fonte de áudio", escolha:
+   - "Som do computador" para medir o que está tocando no PC (a live do OBS, o YouTube…);
+   - ou a entrada da sua placa/mesa (USB).
+5. No celular (mesmo Wi-Fi): aba Controles -> aponte a câmera para o QR code.
+
+MESA X32
+Aba Controles -> Mesa de som -> digite o IP da mesa (na X32: SETUP -> network)
+e clique em Conectar. O AudioQC só LÊ a mesa: nunca altera nada.
+
+INSTRUMENTOS (opcional)
+Botão direito em instalar-demucs.ps1 -> "Executar com o PowerShell".
+Precisa do Python 3.10 ou mais novo (python.org, marque "Add python.exe to PATH").
+
+Dúvidas e relatos: https://github.com/esdrasrosa/AudioQC/issues

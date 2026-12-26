@@ -54,3 +54,33 @@ jobs:
             gh release create "$TAG" --target "$GITHUB_SHA" --title "AudioQC $V" --notes-file docs/release-notes.md
           fi
           gh release upload "$TAG" build/AudioQC-$V-macOS.zip build/audioqc-cli-$V-macOS.zip build/SHA256SUMS.txt scripts/install-demucs.sh --clobber
+
+  windows:
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versão
+        id: v
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ]; then V="${GITHUB_REF_NAME#v}"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Instala o Swift
+        uses: compnerd/gha-setup-swift@main
+        with:
+          branch: swift-6.1-release
+          tag: 6.1-RELEASE
+      - name: Autoteste
+        run: swift run -c release audioqc selftest
+      - name: Empacota
+        run: VERSION=${{ steps.v.outputs.version }} ./scripts/package-windows.sh
+      - name: Publica na release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v${{ steps.v.outputs.version }}" "build/AudioQC-${{ steps.v.outputs.version }}-Windows.zip" --clobber
+

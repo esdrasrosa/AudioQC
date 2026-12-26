@@ -60,3 +60,17 @@ Baixe o zip novo em Releases, feche o AudioQC (**⋯ → Sair**) e substitua o a
 | Medidores parados em −∞ | Confira se a fonte certa está escolhida e se há som tocando; veja a permissão do passo 3. |
 | O ícone não aparece na barra de menus | A barra pode estar cheia (comum em notebooks): feche outros ícones ou use um app como Ice/Bartender. |
 | Nada disso resolveu | **⋯ → Relatar problema**: copia as informações do seu Mac e abre o formulário. |
+
+## Windows (beta)
+
+1. Baixe **`AudioQC-…-Windows.zip`** em [Releases](https://github.com/esdrasrosa/AudioQC/releases/latest) e **extraia** numa pasta fixa (ex.: Documentos\AudioQC). Não rode de dentro do zip.
+2. Dê dois cliques em **AudioQC.exe**.
+   - "O Windows protegeu o computador" → **Mais informações** → **Executar assim mesmo** (ainda não há assinatura paga).
+   - Se o Firewall perguntar, marque **Redes privadas** → **Permitir acesso** (é o que deixa o celular abrir o painel).
+3. Abre uma janela preta (pode minimizar; fechar ela encerra o AudioQC) e o navegador com o AudioQC.
+4. Aba **⚙ Controles** → **Fonte de áudio**: **Som do computador** (mede o que toca no PC: OBS, YouTube…) ou a entrada da placa/mesa.
+5. Celular no mesmo Wi-Fi: aponte a câmera para o QR code da aba Controles.
+6. Instrumentos (opcional): botão direito em **instalar-demucs.ps1** → **Executar com o PowerShell** (precisa do Python 3.10+ do python.org).
+
+As preferências ficam em `%APPDATA%\AudioQC`.
+

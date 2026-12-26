@@ -22,16 +22,33 @@ public struct DemucsRunner: Sendable {
     }
 
     public static var defaultPython: String {
-        NSHomeDirectory() + "/.audioqc/venv/bin/python"
+        #if os(Windows)
+        return NSHomeDirectory() + "\\.audioqc\\venv\\Scripts\\python.exe"
+        #else
+        return NSHomeDirectory() + "/.audioqc/venv/bin/python"
+        #endif
     }
 
-    public var isInstalled: Bool { FileManager.default.isExecutableFile(atPath: pythonPath) }
+    public var isInstalled: Bool {
+        #if os(Windows)
+        return FileManager.default.fileExists(atPath: pythonPath)
+        #else
+        return FileManager.default.isExecutableFile(atPath: pythonPath)
+        #endif
+    }
 
+    #if os(Windows)
+    public static let installHint = """
+    O Demucs não está instalado. Na pasta do AudioQC, clique com o botão direito em
+    instalar-demucs.ps1 → "Executar com o PowerShell" (uma vez; precisa do Python 3.10+ do python.org).
+    """
+    #else
     public static let installHint = """
     O Demucs não está instalado. No Terminal, dentro da pasta do AudioQC, rode uma vez:
       ./scripts/install-demucs.sh
     (baixa ~1 GB: Python, PyTorch e o modelo de separação; leva alguns minutos)
     """
+    #endif
 
     /// Separa `wav` e devolve os quatro instrumentos lidos da pasta de saída.
     public func separate(wav: URL, workDir: URL) throws -> (stems: [StemKind: (left: [Float], right: [Float]?)], sampleRate: Double) {
@@ -44,7 +61,9 @@ public struct DemucsRunner: Sendable {
                        "-o", out.path, wav.path]
         var env = ProcessInfo.processInfo.environment
         env["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
+        #if !os(Windows)
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        #endif
         p.environment = env
         let errFile = workDir.appendingPathComponent("demucs.log")
         _ = FileManager.default.createFile(atPath: errFile.path, contents: nil)

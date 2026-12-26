@@ -335,3 +335,11 @@ public final class NetSocket: @unchecked Sendable {
         #endif
     }
 }
+
+/// Faz o texto impresso aparecer na hora (inclusive quando a saída vai para um arquivo).
+/// No Windows não é preciso (e o `stdout` do C não chega ao Swift).
+public func enableLineBufferedOutput() {
+    #if !os(Windows)
+    setvbuf(stdout, nil, _IOLBF, 0)
+    #endif
+}

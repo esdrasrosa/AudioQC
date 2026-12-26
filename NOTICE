@@ -8,6 +8,8 @@ Créditos e componentes de terceiros
 - Demucs (Meta / Alexandre Défossez, licença MIT) é usado como programa externo
   para separar instrumentos; não faz parte deste código e é instalado à parte
   pelo script scripts/install-demucs.sh, junto com o PyTorch (licença BSD).
+- miniaudio (David Reid, domínio público / MIT-0) faz a captura de áudio no
+  Windows; vai embutido em Sources/CMiniaudio/miniaudio.h (v0.11.21).
 - Os endereços e faixas de valores do protocolo OSC da Behringer X32/M32 foram
   conferidos na documentação "Unofficial X32/M32 OSC Remote Protocol", de
   Patrick-Gilles Maillot, e no projeto python-x32. Nenhum código desses

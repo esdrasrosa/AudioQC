@@ -5,7 +5,7 @@ import AudioQCEngine
 /// audioqc motor <arquivo.wav> [mais.wav…] [--dados pasta] [--x32-sim]
 /// Liga o motor completo (o mesmo do Windows) tocando arquivos como se fossem a live.
 func runMotorCommand(_ args: [String]) -> Int32 {
-    setvbuf(stdout, nil, _IOLBF, 0)
+    enableLineBufferedOutput()
     func opt(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
     let files = args.dropFirst().filter { $0.lowercased().hasSuffix(".wav") }.map { URL(fileURLWithPath: $0) }
     guard !files.isEmpty else { print("uso: audioqc motor <arquivo.wav> [--dados pasta] [--x32-sim]"); return 2 }
